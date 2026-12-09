@@ -225,6 +225,58 @@ select tests.assert_query_count(
   'select count(*) from public.messages',
   1, 'H7: conversation participant reads messages');
 
+-- ═════════════════════════ H8: schema completion tables ═════════════════════════
+
+reset role;
+-- dispute fixture (service-role path)
+insert into public.disputes (id, order_id, opened_by, reason) values
+  ('dddddddd-0000-0000-0000-0000000000d1', :'order1_id', :'alice_id',
+  'Deliverable does not match the agreed scope of the order.');
+
+set request.jwt.claim.sub = :'alice_id';
+set role authenticated;
+
+select tests.assert_rowcount(
+  format('insert into public.reports (reporter_id, entity_type, entity_id, reason) values (%L, %L, %L, %L)',
+    :'alice_id', 'gig', :'gig1_id', 'Misleading service description in this listing.'),
+  1, 'H8: user can file a report (status open only)');
+select tests.assert_error(
+  format('insert into public.reports (reporter_id, entity_type, entity_id, reason, status) values (%L, %L, %L, %L, %L)',
+    :'alice_id', 'user', :'bob_id', 'Trying to pre-resolve my own report.', 'actioned'),
+  'H8: user cannot file a pre-resolved report');
+select tests.assert_query_count(
+  'select count(*) from public.reports',
+  1, 'H8: reporter sees own report');
+
+reset role;
+set request.jwt.claim.sub = :'carol_id';
+set role authenticated;
+select tests.assert_query_count(
+  'select count(*) from public.reports',
+  0, 'H8: reports invisible to unrelated users');
+select tests.assert_error(
+  format('insert into public.dispute_evidence (dispute_id, uploaded_by, file_path) values (%L, %L, %L)',
+    'dddddddd-0000-0000-0000-0000000000d1', :'carol_id', 'evidence/secret.png'),
+  'H8: non-participant cannot attach dispute evidence');
+
+reset role;
+set request.jwt.claim.sub = :'bob_id';
+set role authenticated;
+
+select tests.assert_rowcount(
+  format('insert into public.saved_gigs (user_id, gig_id) values (%L, %L)', :'bob_id', :'gig1_id'),
+  1, 'H8: user can save a gig');
+select tests.assert_query_count(
+  'select count(*) from public.saved_gigs',
+  1, 'H8: saved gigs visible only to owner');
+select tests.assert_rowcount(
+  format('insert into public.gig_packages (gig_id, tier, name, description, price_cents, delivery_days) values (%L, %L, %L, %L, 75000, 5)',
+    :'gig1_id', 'standard', 'Standard build', 'Next.js app with three pages and API integration.', 75000),
+  1, 'H8: gig owner can add packages');
+select tests.assert_query_count(
+  format('select count(*) from public.gig_packages where gig_id = %L', :'gig1_id'),
+  1, 'H8: packages readable on active gig');
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

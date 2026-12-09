@@ -23,5 +23,6 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f setup.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0001_core_schema.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0002_rls_policies.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0003_security_hardening.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0004_schema_completion.sql
 
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f security_tests.sql
