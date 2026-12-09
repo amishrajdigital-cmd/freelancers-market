@@ -79,8 +79,8 @@ freelancers-market/
 
 ## 3. Database Schema (Supabase / Postgres)
 
-Core tables — all with `id uuid default gen_random_uuid() primary key`,
-`created_at timestamptz default now()`, `updated_at timestamptz default now()`.
+**17 tables** in total — all with `id uuid default gen_random_uuid() primary key`,
+`created_at timestamptz default now()`, `updated_at timestamptz default now()` (where mutable).
 
 | Table | Purpose | Notable columns |
 |---|---|---|
@@ -94,16 +94,29 @@ Core tables — all with `id uuid default gen_random_uuid() primary key`,
 | `orders` | Transaction for a gig | `gig_id`, `client_id`, `status` (`pending`/`in_progress`/`delivered`/`completed`/`disputed`/`cancelled`), `amount_cents`, `platform_fee_cents` |
 | `order_deliverables` | Files/messages per delivery | `order_id`, `file_path`, `note` |
 | `reviews` | Post-order ratings | `order_id`, `author_id`, `rating 1-5 CHECK`, `comment`, unique `(order_id, author_id)` |
-| `conversations` / `messages` | Messaging | `conversation_id`, `sender_id`, `body` |
+| `conversations` | Messaging thread container | `last_message_at` |
+| `conversation_participants` | Conversation membership | PK `(conversation_id, user_id)` |
+| `messages` | Chat messages (immutable once sent) | `conversation_id`, `sender_id`, `body` |
 | `notifications` | In-app notifications | `user_id`, `type`, `payload jsonb`, `read_at` |
 | `disputes` | Order disputes | `order_id`, `opened_by`, `resolution`, `status` |
-| `payments` | Ledger (Stripe/PayPal refs) | `order_id`, `provider`, `provider_ref unique`, `status` |
+| `payments` | Ledger (Razorpay refs) | `order_id`, `provider`, `provider_ref unique`, `status` |
+| `audit_logs` | Administrative action trail | `actor_id`, `action`, `entity_type`, `entity_id`, `details jsonb` |
 
-**Row Level Security (every table):**
-- `profiles`: users read/update only their own row; `role` column updatable by admins only.
-- `gigs`: public read when `status='active'`; write only owner.
-- `orders`/`payments`/`disputes`: readable only by the two participants or admins.
-- `messages`: participants of the conversation only.
+Count: profiles, categories, skills, freelancer_skills, gigs, projects, proposals, orders,
+order_deliverables, reviews, conversations, conversation_participants, messages,
+notifications, disputes, payments, audit_logs = **17 tables**.
+
+**Row Level Security (every table; hardened in migration 0003):**
+- `profiles`: users read all, update own row — `role` and `is_verified` are protected by
+  column-level grants and a trigger; changes go through the API (service role).
+- `gigs`: public read when `status='active'`; owner edits listing fields only —
+  `avg_rating`/`review_count` are maintained exclusively by the rating trigger.
+- `orders`/`payments`/`disputes`: readable only by the two participants or admins;
+  writes only via the API.
+- `reviews`: insert only by a participant of a **completed** order, one per author.
+- `proposals`: freelancer can only withdraw (pending ↔ withdrawn); only the project's
+  client can accept/reject; bid and cover letter are not updatable by either side.
+- `messages`: participants of the conversation only; immutable once sent.
 - All FKs indexed; `slug`, `status`, and FK columns get indexes for common queries.
 
 **Triggers:**
