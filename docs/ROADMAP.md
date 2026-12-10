@@ -12,7 +12,7 @@ receives changes only via approved merges. The PR stack is sequential:
 | #3 | 1 — Security hardening (RLS audit + executable policy suite) | Open draft |
 | #4 | 2 — Schema completion (+8 tables → 25 at delivery; 27 today), backend foundation, docs | Open draft |
 | #5 | 3 — Auth & profiles (Supabase Auth, profile API + UI) | Open draft; CI green on head `cc26776` |
-| #6 | 4 — Marketplace (gig RPCs, search, discovery, saved gigs, UI) | Open draft; CI green (ci + db-security) on head `5f30ab2` |
+| #6 | 4 — Marketplace (gig RPCs, search, discovery, saved gigs, UI) | Open draft; CI green on head `dc702a8` |
 
 | Phase | Scope | Status |
 |---|---|---|
