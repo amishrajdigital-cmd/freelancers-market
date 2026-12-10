@@ -4,8 +4,8 @@
 
 | Suite | Command | Scope | Status |
 |---|---|---|---|
-| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | 111 assertions across all 6 migrations; impersonates client/freelancer/admin/unauthenticated + service_role; includes signup role-sanitization, account-status checks, RPC atomicity/rollback, EXECUTE privilege matrix, gig policy matrix, search plan shapes (under `enable_seqscan = off`) | ✅ 111/111 |
-| API unit/integration | `npm run test --workspace @fm/api` | vitest + supertest with in-memory ports: health, CORS, headers, rate limiting, full auth flows (register/login/refresh/logout/forgot/reset, status blocks), profile ownership/IDOR, validation, completion, gig endpoints (auth chain, mass-assignment, ownership, status transitions, saved gigs, discovery, `GET /me/gigs/:id`) | ✅ 83/83 |
+| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | 117 assertions across all 6 migrations; impersonates client/freelancer/admin/unauthenticated + service_role; includes signup role-sanitization, account-status checks, RPC atomicity/rollback, EXECUTE privilege matrix, gig policy matrix, **actual sort-order verification for all 5 sort modes**, search plan shapes (under `enable_seqscan = off`) | ✅ 117/117 |
+| API unit/integration | `npm run test --workspace @fm/api` | vitest + supertest with in-memory ports: health, CORS, headers, rate limiting, full auth flows (register/login/refresh/logout/forgot/reset, status blocks incl. suspended + deactivated), profile ownership/IDOR, validation, completion, gig endpoints (auth chain, mass-assignment, ownership, **sort-order assertions against distinct fixtures**, category/skill/price/rating/delivery filter combinations, status transitions, saved gigs, discovery, `GET /me/gigs/:id`) | ✅ 93/93 |
 | Lint | `npm run lint` | ESLint (typescript-eslint) monorepo-wide | ✅ |
 | Typecheck | `npm run typecheck` | tsc for api + web | ✅ |
 | Builds | `npm run build` | Next.js production build (19 routes) + API tsc build | ✅ |

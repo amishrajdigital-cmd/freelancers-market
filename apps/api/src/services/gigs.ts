@@ -166,71 +166,29 @@ export class SupabaseGigStore implements GigStore {
   constructor(private readonly admin: SupabaseClient) {}
 
   async listGigs(query: GigListQuery): Promise<Paginated<GigListItem>> {
-    if (query.q || query.sort === 'relevance') {
-      const { data, error } = await this.admin.rpc('search_gigs', {
-        p_query: query.q ?? null,
-        p_category_slug: query.category ?? null,
-        p_skill_slug: query.skill ?? null,
-        p_min_price_cents: query.min_price ?? null,
-        p_max_price_cents: query.max_price ?? null,
-        p_min_rating: query.min_rating ?? null,
-        p_delivery_days: query.delivery_days ?? null,
-        p_sort: query.sort,
-        p_page: query.page,
-        p_page_size: query.page_size
-      });
-      if (error) {
-        throw mapGigRpcError(error);
-      }
-      const rows = (data ?? []) as Array<Record<string, unknown>>;
-      return {
-        items: rows.map(mapSearchRow),
-        total: rows[0] !== undefined ? Number(rows[0].o_total_count) : 0,
-        page: query.page,
-        page_size: query.page_size
-      };
-    }
-
-    let builder = this.admin
-      .from('gigs')
-      .select(GIG_LIST_COLUMNS, { count: 'exact' })
-      .eq('status', 'active');
-    if (query.category) {
-      builder = builder.eq('categories.slug', query.category);
-    }
-    if (query.skill) {
-      builder = builder.eq('gig_skills.skills.slug', query.skill);
-    }
-    if (query.min_price !== undefined) {
-      builder = builder.gte('price_cents', query.min_price);
-    }
-    if (query.max_price !== undefined) {
-      builder = builder.lte('price_cents', query.max_price);
-    }
-    if (query.min_rating !== undefined) {
-      builder = builder.gte('avg_rating', query.min_rating);
-    }
-    if (query.delivery_days !== undefined) {
-      builder = builder.lte('delivery_days', query.delivery_days);
-    }
-    builder = builder.order(
-      query.sort === 'price_asc' || query.sort === 'price_desc' ? 'price_cents' : 'avg_rating',
-      {
-        ascending: query.sort === 'price_asc',
-        nullsFirst: false
-      }
-    );
-    if (query.sort === 'rating') {
-      builder = builder.order('review_count', { ascending: false });
-    }
-    const from = (query.page - 1) * query.page_size;
-    const { data, error, count } = await builder.range(from, from + query.page_size - 1);
+    // Every listing query (with or without `q`) goes through the search_gigs RPC:
+    // it is the only path that supports all filter combinations (category, skill,
+    // price, rating, delivery) together with all four sort modes, exact counts
+    // and pagination. The RPC is SECURITY INVOKER, so RLS still applies.
+    const { data, error } = await this.admin.rpc('search_gigs', {
+      p_query: query.q ?? null,
+      p_category_slug: query.category ?? null,
+      p_skill_slug: query.skill ?? null,
+      p_min_price_cents: query.min_price ?? null,
+      p_max_price_cents: query.max_price ?? null,
+      p_min_rating: query.min_rating ?? null,
+      p_delivery_days: query.delivery_days ?? null,
+      p_sort: query.sort,
+      p_page: query.page,
+      p_page_size: query.page_size
+    });
     if (error) {
       throw mapGigRpcError(error);
     }
+    const rows = (data ?? []) as Array<Record<string, unknown>>;
     return {
-      items: (data ?? []).map(mapEmbeddedRow),
-      total: count ?? 0,
+      items: rows.map(mapSearchRow),
+      total: rows[0] !== undefined ? Number(rows[0].o_total_count) : 0,
       page: query.page,
       page_size: query.page_size
     };

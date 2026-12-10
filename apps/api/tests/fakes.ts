@@ -317,6 +317,8 @@ export function gigPackageFixture(tier: 'basic' | 'standard' | 'premium' = 'basi
 export class FakeGigStore implements GigStore {
   readonly gigs = new Map<string, FakeGig>();
   readonly savedByUser = new Map<string, Set<string>>();
+  readonly categories = new Map<string, string>();
+  readonly skillsByGig = new Map<string, string[]>();
   readonly calls: Array<{ method: string; args: unknown }> = [];
 
   private record(method: string, args: unknown): void {
@@ -350,17 +352,39 @@ export class FakeGigStore implements GigStore {
 
   async listGigs(query: GigListQuery): Promise<Paginated<GigListItem>> {
     this.record('listGigs', query);
-    const items = [...this.gigs.values()]
-      .filter((gig) => gig.status === 'active')
-      .sort((a, b) => {
-        if (query.sort === 'price_asc') return a.price_cents - b.price_cents;
-        if (query.sort === 'price_desc') return b.price_cents - a.price_cents;
-        return b.created_at.localeCompare(a.created_at);
-      });
+    const categoryId = query.category ? (this.categories.get(query.category) ?? '__missing__') : null;
+    const matches = [...this.gigs.values()].filter((gig) => {
+      if (gig.status !== 'active') return false;
+      if (categoryId !== null && gig.category_id !== categoryId) return false;
+      if (query.skill && !(this.skillsByGig.get(gig.id) ?? []).includes(query.skill)) return false;
+      if (query.min_price !== undefined && gig.price_cents < query.min_price) return false;
+      if (query.max_price !== undefined && gig.price_cents > query.max_price) return false;
+      if (query.min_rating !== undefined && (gig.avg_rating === null || gig.avg_rating < query.min_rating))
+        return false;
+      if (query.delivery_days !== undefined && gig.delivery_days > query.delivery_days) return false;
+      return true;
+    });
+    const byNewest = (a: FakeGig, b: FakeGig) =>
+      b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
+    matches.sort((a, b) => {
+      switch (query.sort) {
+        case 'price_asc':
+          return a.price_cents - b.price_cents || byNewest(a, b);
+        case 'price_desc':
+          return b.price_cents - a.price_cents || byNewest(a, b);
+        case 'rating': {
+          const ar = a.avg_rating ?? -1;
+          const br = b.avg_rating ?? -1;
+          return br - ar || b.review_count - a.review_count || byNewest(a, b);
+        }
+        default:
+          return byNewest(a, b);
+      }
+    });
     const from = (query.page - 1) * query.page_size;
     return {
-      items: items.slice(from, from + query.page_size).map((gig) => this.toListItem(gig)),
-      total: items.length,
+      items: matches.slice(from, from + query.page_size).map((gig) => this.toListItem(gig)),
+      total: matches.length,
       page: query.page,
       page_size: query.page_size
     };

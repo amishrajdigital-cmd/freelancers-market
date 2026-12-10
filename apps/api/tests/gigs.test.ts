@@ -14,6 +14,7 @@ describe('gig endpoints', () => {
   let authApi: FakeAuthApi;
   let gigStore: FakeGigStore;
   let app: ReturnType<typeof createApp>;
+  let deps: ReturnType<typeof makeAppDeps>;
   let aliceToken: string;
   let bobToken: string;
   let carolToken: string;
@@ -28,7 +29,7 @@ describe('gig endpoints', () => {
   });
 
   beforeEach(async () => {
-    const deps = makeAppDeps();
+    deps = makeAppDeps();
     authApi = deps.authApi;
     gigStore = new FakeGigStore();
     app = createApp({
@@ -68,17 +69,27 @@ describe('gig endpoints', () => {
     });
 
     it('rejects suspended freelancers with 403', async () => {
-      const profile = makeAppDeps().profileStore;
-      void profile;
-      const suspended = makeAppDeps();
-      void suspended;
+      const profile = deps.profileStore.profiles.get(bobId);
+      if (!profile) throw new Error('bob profile missing');
+      deps.profileStore.profiles.set(bobId, { ...profile, status: 'suspended' });
       const res = await request(app)
         .post('/api/v1/gigs')
         .set('Authorization', `Bearer ${bobToken}`)
         .send(validCreateBody());
-      expect(res.status).toBe(201);
-      const bobProfile = (app as unknown as { _profileStore?: unknown })._profileStore;
-      void bobProfile;
+      expect(res.status).toBe(403);
+      expect(gigStore.calls.find((c) => c.method === 'createGig')).toBeUndefined();
+    });
+
+    it('rejects deactivated freelancers with 403', async () => {
+      const profile = deps.profileStore.profiles.get(bobId);
+      if (!profile) throw new Error('bob profile missing');
+      deps.profileStore.profiles.set(bobId, { ...profile, status: 'deactivated' });
+      const res = await request(app)
+        .post('/api/v1/gigs')
+        .set('Authorization', `Bearer ${bobToken}`)
+        .send(validCreateBody());
+      expect(res.status).toBe(403);
+      expect(gigStore.calls.find((c) => c.method === 'createGig')).toBeUndefined();
     });
   });
 
@@ -261,6 +272,196 @@ describe('gig endpoints', () => {
         .set('Authorization', `Bearer ${bobToken}`);
       expect(res.status).toBe(200);
       expect(res.body.is_owner).toBe(true);
+    });
+  });
+
+  describe('listing sort order', () => {
+    const seedSortFixtures = () => {
+      const base = {
+        oldLowRated: gigFixture({
+          id: 'sort-old-low',
+          slug: 'sort-old-low',
+          created_at: '2024-01-01T00:00:00.000Z',
+          price_cents: 2000,
+          avg_rating: 3.0,
+          review_count: 5
+        }),
+        oldHighRated: gigFixture({
+          id: 'sort-old-high',
+          slug: 'sort-old-high',
+          created_at: '2024-02-01T00:00:00.000Z',
+          price_cents: 9000,
+          avg_rating: 4.5,
+          review_count: 10
+        }),
+        newHighRatedMoreReviews: gigFixture({
+          id: 'sort-new-high-a',
+          slug: 'sort-new-high-a',
+          created_at: '2024-03-01T00:00:00.000Z',
+          price_cents: 5000,
+          avg_rating: 4.5,
+          review_count: 30
+        }),
+        newNoRating: gigFixture({
+          id: 'sort-new-null',
+          slug: 'sort-new-null',
+          created_at: '2024-03-02T00:00:00.000Z',
+          price_cents: 7000,
+          avg_rating: null,
+          review_count: 0
+        })
+      };
+      for (const gig of Object.values(base)) gigStore.gigs.set(gig.id, gig);
+      return base;
+    };
+
+    it('newest orders by created_at descending', async () => {
+      seedSortFixtures();
+      const res = await request(app).get('/api/v1/gigs?sort=newest');
+      expect(res.status).toBe(200);
+      expect(res.body.items.map((g: { id: string }) => g.id)).toEqual([
+        'sort-new-null',
+        'sort-new-high-a',
+        'sort-old-high',
+        'sort-old-low'
+      ]);
+    });
+
+    it('rating orders by avg_rating desc nulls last, then review_count desc', async () => {
+      seedSortFixtures();
+      const res = await request(app).get('/api/v1/gigs?sort=rating');
+      expect(res.status).toBe(200);
+      expect(res.body.items.map((g: { id: string }) => g.id)).toEqual([
+        'sort-new-high-a',
+        'sort-old-high',
+        'sort-old-low',
+        'sort-new-null'
+      ]);
+    });
+
+    it('price_asc and price_desc order by price', async () => {
+      seedSortFixtures();
+      const asc = await request(app).get('/api/v1/gigs?sort=price_asc');
+      expect(asc.body.items.map((g: { id: string }) => g.id)).toEqual([
+        'sort-old-low',
+        'sort-new-high-a',
+        'sort-new-null',
+        'sort-old-high'
+      ]);
+      const desc = await request(app).get('/api/v1/gigs?sort=price_desc');
+      expect(desc.body.items.map((g: { id: string }) => g.id)).toEqual([
+        'sort-old-high',
+        'sort-new-null',
+        'sort-new-high-a',
+        'sort-old-low'
+      ]);
+    });
+
+    it('relevance without a query falls back to a deterministic newest-first order', async () => {
+      seedSortFixtures();
+      const res = await request(app).get('/api/v1/gigs?sort=relevance');
+      expect(res.status).toBe(200);
+      expect(res.body.items.map((g: { id: string }) => g.id)).toEqual([
+        'sort-new-null',
+        'sort-new-high-a',
+        'sort-old-high',
+        'sort-old-low'
+      ]);
+    });
+  });
+
+  describe('listing filters', () => {
+    const seedFilterFixtures = () => {
+      gigStore.categories.set('design', 'cat-design');
+      gigStore.categories.set('dev', 'cat-dev');
+      const designReact = gigFixture({
+        id: 'f-design-react',
+        slug: 'f-design-react',
+        category_id: 'cat-design',
+        price_cents: 3000,
+        delivery_days: 3,
+        avg_rating: 4.8,
+        review_count: 12
+      });
+      const designExpensive = gigFixture({
+        id: 'f-design-expensive',
+        slug: 'f-design-expensive',
+        category_id: 'cat-design',
+        price_cents: 20000,
+        delivery_days: 10,
+        avg_rating: 4.0,
+        review_count: 3
+      });
+      const devReact = gigFixture({
+        id: 'f-dev-react',
+        slug: 'f-dev-react',
+        category_id: 'cat-dev',
+        price_cents: 4000,
+        delivery_days: 5,
+        avg_rating: 4.9,
+        review_count: 20
+      });
+      const devOther = gigFixture({
+        id: 'f-dev-other',
+        slug: 'f-dev-other',
+        category_id: 'cat-dev',
+        price_cents: 4500,
+        delivery_days: 2,
+        avg_rating: 4.9,
+        review_count: 20
+      });
+      for (const gig of [designReact, designExpensive, devReact, devOther]) {
+        gigStore.gigs.set(gig.id, gig);
+      }
+      gigStore.skillsByGig.set('f-design-react', ['figma', 'react']);
+      gigStore.skillsByGig.set('f-design-expensive', ['figma']);
+      gigStore.skillsByGig.set('f-dev-react', ['react', 'nodejs']);
+      gigStore.skillsByGig.set('f-dev-other', ['nodejs']);
+      const ids = (res: { body: { items: { id: string }[] } }) =>
+        res.body.items.map((g: { id: string }) => g.id);
+      return { ids };
+    };
+
+    it('filters by category only', async () => {
+      const { ids } = seedFilterFixtures();
+      const res = await request(app).get('/api/v1/gigs?category=design');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(2);
+      expect(new Set(ids(res))).toEqual(new Set(['f-design-react', 'f-design-expensive']));
+    });
+
+    it('filters by skill only', async () => {
+      const { ids } = seedFilterFixtures();
+      const res = await request(app).get('/api/v1/gigs?skill=react');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(2);
+      expect(new Set(ids(res))).toEqual(new Set(['f-design-react', 'f-dev-react']));
+    });
+
+    it('filters by category and skill together', async () => {
+      const { ids } = seedFilterFixtures();
+      const res = await request(app).get('/api/v1/gigs?category=dev&skill=react');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(ids(res)).toEqual(['f-dev-react']);
+    });
+
+    it('combines price, rating and delivery filters', async () => {
+      const { ids } = seedFilterFixtures();
+      const res = await request(app).get(
+        '/api/v1/gigs?category=design&min_price=2000&max_price=10000&min_rating=4.5&delivery_days=5'
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(ids(res)).toEqual(['f-design-react']);
+    });
+
+    it('returns an empty page (not an error) when filters match nothing', async () => {
+      seedFilterFixtures();
+      const res = await request(app).get('/api/v1/gigs?category=design&skill=nodejs');
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(0);
+      expect(res.body.items).toEqual([]);
     });
   });
 

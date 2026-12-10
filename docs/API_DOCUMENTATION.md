@@ -114,7 +114,7 @@ ownership is re-validated inside the transaction; the API never trusts client-si
 |---|---|
 | 3 | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET/PUT /me/profile`, `POST /me/avatar`, `DELETE /me` (deactivate) — **implemented, see PR #5; section above pending its own doc pass** |
 | 4 | ✅ Delivered — see "Marketplace — gigs" above |
-| 5 | projects CRUD, `GET /projects`, proposals submit/withdraw/accept/reject |
+| 5 | projects CRUD, `GET /projects`, proposals submit/withdraw/accept/reject; saved freelancers (`POST/DELETE /freelancers/:id/save`, `GET /me/saved/freelancers` — table + RLS exist from Phase 0, endpoints/UI intentionally deferred) |
 | 6 | orders lifecycle transitions, deliverables, conversations, messages, notifications |
 | 7 | reviews, reports, disputes + evidence |
 | 8 | Razorpay order create, webhook (HMAC-verified, idempotent), refunds, payouts |

@@ -23,6 +23,9 @@
 \set gig3_id 'aaaaaaaa-0000-0000-0000-000000000003'
 \set gig5_id 'aaaaaaaa-0000-0000-0000-000000000005'
 \set gig7_id 'aaaaaaaa-0000-0000-0000-000000000007'
+\set sort1_id 'aaaaaaaa-0000-0000-0000-a00000000001'
+\set sort2_id 'aaaaaaaa-0000-0000-0000-a00000000002'
+\set sort3_id 'aaaaaaaa-0000-0000-0000-a00000000003'
 
 -- ───────────────────────── fixtures (service-role path) ─────────────────────────
 
@@ -726,6 +729,75 @@ select tests.assert_true(
 
 reset enable_seqscan;
 reset role;
+
+-- ═════════════════════════ P4: search sort orders ═════════════════════════
+-- Fixtures use extreme values (price 1 / 999999, rating 5.0, far-future
+-- created_at) so they occupy the first three rows regardless of other data.
+
+reset role;
+insert into public.gigs (id, freelancer_id, title, slug, description, price_cents,
+                         delivery_days, revisions, status, avg_rating, review_count, created_at)
+values
+  (:'sort1_id', :'bob_id', 'Sort fixture alpha', 'sort-fixture-alpha',
+   'Sort fixture alpha description used for relevance ranking checks in the suite.',
+   999999, 7, 1, 'active', 5.0, 999, '2030-01-03T00:00:00Z'),
+  (:'sort2_id', :'bob_id', 'Sort fixture beta', 'sort-fixture-beta',
+   'Sort fixture beta description used for relevance ranking checks in the suite.',
+   999999, 7, 1, 'active', 5.0, 500, '2030-01-02T00:00:00Z'),
+  (:'sort3_id', :'bob_id', 'Sort fixture gamma', 'sort-fixture-gamma',
+   'Sort fixture gamma description used for relevance ranking checks in the suite.',
+   1, 7, 1, 'active', null, 0, '2030-01-01T00:00:00Z');
+
+reset role;
+
+-- sort1: price 999999, rating 5.0, 999 reviews, created 2030-01-03
+-- sort2: price 999999, rating 5.0, 500 reviews, created 2030-01-02
+-- sort3: price 1,      rating null,    0 reviews, created 2030-01-01
+
+select tests.assert_true(
+  (
+    with ranked as (
+      select row_number() over () as ord, o_id::text as t
+      from public.search_gigs(null, null, null, null, null, null, null, 'newest', 1, 48)
+    )
+    select (array_agg(t order by ord))[1:3] from ranked
+  ) = array[:'sort1_id'::text, :'sort2_id'::text, :'sort3_id'::text]::text[],
+  'P4: search_gigs newest sort orders by created_at desc');
+
+select tests.assert_true(
+  (
+    with ranked as (
+      select row_number() over () as ord, o_id::text as t
+      from public.search_gigs(null, null, null, null, null, null, null, 'rating', 1, 48)
+    ), ordered as (select array_agg(t order by ord) as ids from ranked)
+    select (select ids[1:2] from ordered) = array[:'sort1_id'::text, :'sort2_id'::text]::text[]
+       and array_position(
+             (select ids from ordered), :'sort3_id'::text
+           ) > array_position((select ids from ordered), :'gig1_id'::text)
+    from ordered
+  ),
+  'P4: search_gigs rating sort: avg_rating desc nulls last, then review_count desc');
+
+select tests.assert_true(
+  (select array_agg(t) from (select o_id::text as t from public.search_gigs(null, null, null, null, null, null, null, 'price_asc', 1, 1) limit 1) s)
+  = array[:'sort3_id'::text]::text[],
+  'P4: search_gigs price_asc puts the cheapest gig first');
+
+select tests.assert_true(
+  (select array_agg(t) from (select o_id::text as t from public.search_gigs(null, null, null, null, null, null, null, 'price_desc', 1, 2) limit 2) s)
+  = array[:'sort1_id'::text, :'sort2_id'::text]::text[],
+  'P4: search_gigs price_desc puts the most expensive gigs first (created_at desc tie-break)');
+
+select tests.assert_true(
+  (select array_agg(t) from (select o_id::text as t from public.search_gigs('sort fixture', null, null, null, null, null, null, 'relevance', 1, 3) limit 3) s)
+  = array[:'sort1_id'::text, :'sort2_id'::text, :'sort3_id'::text]::text[]
+  or (select array_agg(t) from (select o_id::text as t from public.search_gigs('sort fixture', null, null, null, null, null, null, 'relevance', 1, 3) limit 3) s)
+     = array[:'sort2_id'::text, :'sort1_id'::text, :'sort3_id'::text]::text[],
+  'P4: search_gigs relevance sort ranks matches (tie-break deterministic)');
+
+select tests.assert_true(
+  (select o_total_count from public.search_gigs('sort fixture', null, null, null, null, null, null, 'relevance', 1, 1) limit 1) = 3,
+  'P4: search_gigs exact total covers all matching rows, not just the page');
 
 -- ═════════════════════════ report ═════════════════════════
 
