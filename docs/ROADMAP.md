@@ -10,15 +10,15 @@ receives changes only via approved merges. The PR stack is sequential:
 | #1 | 0 — Audit & blueprint | Open draft (docs) |
 | #2 | 0 — Foundation (monorepo, CI, baseline schema/API/web) | Open draft |
 | #3 | 1 — Security hardening (RLS audit + executable policy suite) | Open draft |
-| #4 | 2 — Schema completion (23 tables), backend foundation, docs | Open draft |
+| #4 | 2 — Schema completion (+8 tables → 25 at delivery; 27 today), backend foundation, docs | Open draft |
 | #5 | 3 — Auth & profiles (Supabase Auth, profile API + UI) | Open draft; CI green on head `cc26776` |
-| #6 | 4 — Marketplace (gig RPCs, search, discovery, saved gigs, UI) | Open draft; CI green (ci + db-security) on head `fc398d0` |
+| #6 | 4 — Marketplace (gig RPCs, search, discovery, saved gigs, UI) | Open draft; CI green (ci + db-security) on head `5f30ab2` |
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 — Audit & foundation | Repo audit, monorepo, CI, baseline schema/API/web, docs (PRs #1–#2) | ✅ Completed and tested |
 | 1 — Security hardening | All 7 review findings fixed; full RLS audit; executable policy suite (PR #3) | ✅ Completed and tested |
-| 2 — DB & backend foundation | Schema completion (23 tables), profile enrichment, financial/moderation tables, logging, auth middleware, rate limits, `/me`, decision log, doc set (PR #4) | ✅ Completed and tested |
+| 2 — DB & backend foundation | Schema completion (+8 tables → 25 at delivery; 27 today after migrations 0001–0006), profile enrichment, financial/moderation tables, logging, auth middleware, rate limits, `/me`, decision log, doc set (PR #4) | ✅ Completed and tested |
 | 3 — Auth & profiles | Auth endpoints (register/login/refresh/logout/forgot/reset), account status, profile CRUD + completion, education/portfolio/skills APIs, full auth + onboarding + dashboard + settings UI (PR #5) | ✅ Completed and tested at API level; **live behavior unverified** until Supabase credentials exist — frontend flows are wired but unexercised end-to-end |
 | 4 — Marketplace | Gig CRUD via 4 privileged RPCs (atomic packages, basic-tier-for-active invariant, optimistic locking), `search_gigs` (FTS + filters + 4 sorts + offset pagination), saved gigs, freelancer discovery; explore/detail/manage/create/edit/saved UI (PR #6). **Deferred:** saved freelancers — table + RLS exist, but no API endpoints or UI yet (tracked for Phase 5) | ✅ Completed and tested at DB + API level (119/119 DB assertions incl. sort-order, pagination and plan-shape suites; 96/96 API tests; EXPLAIN evidence on 1,121 seeded gigs); **live behavior unverified** until Supabase credentials exist |
 | 5 — Projects & proposals | Briefs, proposals, hiring flow | ⏳ Not started (schema + hardened policies ready) |
