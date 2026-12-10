@@ -30,7 +30,7 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-supabase db push                       # apply migrations 0001-0006
+supabase db push                       # apply migrations 0001-0007
 supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 

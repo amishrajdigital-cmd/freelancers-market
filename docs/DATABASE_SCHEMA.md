@@ -45,9 +45,9 @@ in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 - `prevent_role_change` → role changes only by service role / owner / superuser.
 - `refresh_gig_rating` (SECURITY DEFINER) → maintains gig rating aggregates.
 
-## Privileged RPCs (migration 0006)
+## Privileged RPCs (migrations 0006–0007)
 
-All four write RPCs are `SECURITY DEFINER` with `set search_path = ''` and fully
+All five write RPCs are `SECURITY DEFINER` with `set search_path = ''` and fully
 qualified object references; `EXECUTE` is revoked from `public`/`anon`/`authenticated`
 and granted only to `service_role` (the API's key — never the frontend's):
 
@@ -57,6 +57,7 @@ and granted only to `service_role` (the API's key — never the frontend's):
 | `replace_gig_packages(p_owner, p_gig_id, p_packages)` | Full package-set replacement | Atomic delete+insert; recomputes `price_cents` from basic tier; rejects empty set |
 | `set_gig_status(p_owner, p_gig_id, p_new, p_expected_updated_at)` | `draft/paused → active`, `active → paused/removed` | `active` requires ≥ 1 package (`NO_PACKAGES`); invalid transitions raise `INVALID_TRANSITION`; `expected_updated_at` mismatch → 40001 `CONCURRENT_UPDATE` (optimistic locking) |
 | `update_gig(p_owner, p_gig_id, p_fields, p_skill_ids, p_expected_updated_at)` | Whitelisted gig fields + skill associations atomically | Single-row `UPDATE` + skill replacement inside one transaction; status/price/slug/aggregates not updatable; optimistic locking as above |
+| `save_gig(p_user_id, p_gig_id)` (0007) | Atomic race-safe gig save | Single `INSERT ... SELECT` with `FOR SHARE` serialization against concurrent status changes; idempotent; inactive or missing gig → `GIG_NOT_FOUND` |
 
 `search_gigs(...)` is `SECURITY INVOKER` (RLS applies to the invoking role; the API's
 service-role client has BYPASSRLS, so on the API path the function's own
