@@ -10,7 +10,7 @@ architecture-ready for international expansion.
 
 Phases 0–4 implemented on the `vibe/*` PR stack (see
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
-(27 tables), hardened RLS with an executable 130-assertion security suite, backend
+(27 tables), hardened RLS with an executable 133-assertion security suite, backend
 foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
 profile APIs, and the marketplace (gig CRUD via privileged RPCs, full-text search with
 filters/sorts/pagination, saved gigs, freelancer discovery) with its UI. Orders,
@@ -30,7 +30,7 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-supabase db push                       # apply migrations 0001-0007
+supabase db push                       # apply migrations 0001-0008
 supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 

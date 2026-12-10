@@ -16,7 +16,7 @@ Release-blocking requirements and their current state.
 - **Signup role sanitization**: `handle_new_user()` SECURITY DEFINER trigger accepts only `freelancer` from untrusted signup metadata; every other value (including `admin`) becomes `client` — verified by DB tests.
 - **Account status enforcement**: `profiles.status` (active/suspended/deactivated) checked in auth middleware and at login; deactivated accounts get `403 ACCOUNT_DEACTIVATED`; `status` is not user-writable (column grants).
 - **No account enumeration**: forgot-password always returns an identical generic response; registration conflicts return 409 (accepted tradeoff, documented).
-- **Executable policy test suite**: `supabase/tests/run.sh` — 130 assertions
+- **Executable policy test suite**: `supabase/tests/run.sh` — 133 assertions
   impersonating client/freelancer/admin/unauthenticated identities (plus service_role),
   covering the full RLS policy matrix, privileged-RPC authorization and EXECUTE
   privileges, atomicity/rollback, actual sort-order and pagination behavior, and query

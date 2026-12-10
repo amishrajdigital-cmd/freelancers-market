@@ -337,11 +337,12 @@ select tests.assert_rowcount(
 
 reset role;
 
--- additional Phase 4 fixtures (direct service-role inserts)
+-- additional Phase 4 fixtures (direct service-role inserts); names/slugs are
+-- distinct from the 0008 seed rows to keep both idempotent suites independent
 insert into public.skills (id, name, slug) values
-  (:'skill1_id', 'React', 'react');
+  (:'skill1_id', 'React QA', 'react-qa');
 insert into public.categories (id, name, slug) values
-  (:'cat1_id', 'Development & IT', 'development-it');
+  (:'cat1_id', 'Development & IT QA', 'development-it-qa');
 insert into public.gigs (id, freelancer_id, title, slug, description, price_cents, delivery_days, status) values
   (:'gig3_id', :'carol_id', 'Carol designs brand logos', 'carol-designs-brand-logos',
    'A complete description of Carol''s brand logo design service offered in this listing.', 25000, 7, 'active');
@@ -864,6 +865,17 @@ select tests.assert_rowcount(
     :'alice_id', :'gig1_id'),
   1, 'P7: re-saving an already-saved paused gig stays idempotent');
 update public.gigs set status = 'active' where id = :'gig1_id';
+
+-- ═════════════════════════ P8: taxonomy seed (migration 0008) ═════════════════════════
+
+select tests.assert_query_count(
+  'select count(*) from public.categories where slug in (''design-creative'',''development-it'',''writing-translation'',''digital-marketing'',''video-animation'',''music-audio'',''business-consulting'',''data-analytics'')',
+  8, 'P8: 8 categories seeded');
+select tests.assert_query_count(
+  'select count(*) from public.skills where slug in (''react'',''nextjs'',''nodejs'',''typescript'',''python'',''figma'',''ui-ux-design'',''copywriting'',''seo'',''video-editing'')',
+  10, 'P8: 10 skills seeded');
+select tests.assert_query_count(
+  'select count(*) from public.skills where slug = ''react''', 1, 'P8: onboarding slug react exists');
 
 -- ═════════════════════════ report ═════════════════════════
 

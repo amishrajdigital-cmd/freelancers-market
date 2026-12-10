@@ -61,7 +61,7 @@ function DashboardGigsContent() {
     try {
       await apiFetch(`/gigs/${gig.id}/status`, {
         method: 'POST',
-        body: JSON.stringify({ status, expected_updated_at: gig.updated_at })
+        body: { status, expected_updated_at: gig.updated_at }
       });
       load();
     } catch (err) {

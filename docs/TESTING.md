@@ -4,7 +4,7 @@
 
 | Suite | Command | Scope | Status |
 |---|---|---|---|
-| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | 130 assertions across all 7 migrations; impersonates client/freelancer/admin/unauthenticated + service_role; includes signup role-sanitization, account-status checks, RPC atomicity/rollback, EXECUTE privilege matrix, gig policy matrix, **actual sort-order verification for all 5 sort modes**, search plan shapes (under `enable_seqscan = off`) | ✅ 130/130 |
+| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | 133 assertions across all 8 migrations; impersonates client/freelancer/admin/unauthenticated + service_role; includes signup role-sanitization, account-status checks, RPC atomicity/rollback, EXECUTE privilege matrix, gig policy matrix, **actual sort-order verification for all 5 sort modes**, search plan shapes (under `enable_seqscan = off`) | ✅ 133/133 |
 | API unit/integration | `npm run test --workspace @fm/api` | vitest + supertest with in-memory ports: health, CORS, headers, rate limiting, full auth flows (register/login/refresh/logout/forgot/reset, status blocks incl. suspended + deactivated), profile ownership/IDOR, validation, completion, gig endpoints (auth chain, mass-assignment, ownership, **sort-order assertions against distinct fixtures**, category/skill/price/rating/delivery filter combinations, out-of-range-page total recovery (unit-tested against the Supabase store with a scripted client), status transitions, saved gigs, discovery, `GET /me/gigs/:id`) | ✅ 103/103 |
 | Lint | `npm run lint` | ESLint (typescript-eslint) monorepo-wide | ✅ |
 | Typecheck | `npm run typecheck` | tsc for api + web | ✅ |
