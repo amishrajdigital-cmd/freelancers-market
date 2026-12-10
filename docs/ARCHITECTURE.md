@@ -13,8 +13,12 @@ Next.js (apps/web)  ──HTTP──▶  Express API (apps/api)  ──service-r
 - **All writes go through the Express API.** The web app may use the Supabase JS SDK
   only for session management. This keeps business rules, audit, and payments in one
   auditable place.
-- **RLS is defense-in-depth**, not the primary authorization layer — but it is fully
-  tested (43 assertions) so direct-SDK paths stay safe too.
+- **RLS is defense-in-depth**, not the primary authorization layer — the Express API
+  (JWT verification, DB-loaded roles/status, ownership checks, rate limits) is the
+  primary boundary for its write path; RLS is fully tested (119 assertions) so any
+  direct-SDK path stays safe too. The API's service-role client bypasses RLS by design
+  (BYPASSRLS); that path's compensating controls and the `search_gigs` boundary are
+  documented in `docs/SECURITY.md` and ADR-009/ADR-010.
 - **Roles** (`client` / `freelancer` / `admin`) live in `profiles.role`; the API reads
   the role from the database per request and never trusts client claims.
 

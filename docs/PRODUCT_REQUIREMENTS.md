@@ -18,17 +18,17 @@ scarcity or dark patterns).
 
 | Module | Status | Notes |
 |---|---|---|
-| Auth & accounts (register, login, sessions, reset, roles) | **[Planned]** | Middleware + role model shipped in Phase 2; Supabase Auth wiring needs project credentials |
-| Freelancer profiles (skills, portfolio, rates, availability) | **[Partial]** | Schema + RLS done (profiles, portfolio_items, freelancer_skills); API/UI pending |
-| Client profiles (company info, orders, reviews) | **[Partial]** | Schema columns shipped; API/UI pending |
-| Marketplace / gigs (packages, search, filters, favourites) | **[Partial]** | gigs + gig_packages + saved_gigs schema done; API/UI pending |
-| Projects & proposals | **[Partial]** | Schema + hardened RLS done; API/UI pending |
-| Orders & deliverables | **[Partial]** | Schema + state enum done; lifecycle API pending |
-| Messaging & notifications | **[Partial]** | Schema + participant RLS done; API/UI pending |
-| Reviews & ratings | **[Partial]** | Completed-order-only policy shipped + tested; API pending |
+| Auth & accounts (register, login, sessions, reset, roles) | **[Done]** (API-level) | Supabase Auth wiring, account-status enforcement, full auth UI; **live Supabase behavior unverified** until project credentials exist |
+| Freelancer profiles (skills, portfolio, rates, availability) | **[Done]** (API-level) | Schema + RLS + API + onboarding/settings UI; live verification pending credentials |
+| Client profiles (company info, orders, reviews) | **[Partial]** | Profile fields shipped + editable; orders/reviews are Phase 6–7 |
+| Marketplace / gigs (packages, search, filters, favourites) | **[Done]** (API-level) | Privileged-RPC gig CRUD, packages, saved gigs, gig management UI; live verification pending credentials. Saved freelancers deferred (Phase 5) |
+| Projects & proposals | **[Partial]** | Schema + hardened RLS done; API/UI pending (Phase 5) |
+| Orders & deliverables | **[Partial]** | Schema + state enum done; lifecycle API pending (Phase 6) |
+| Messaging & notifications | **[Partial]** | Schema + participant RLS done; API/UI pending (Phase 6) |
+| Reviews & ratings | **[Partial]** | Completed-order-only policy shipped + tested; API pending (Phase 7) |
 | Payments (Razorpay, INR) | **[Planned]** | Provider-agnostic payments/payouts/refunds schema; blocked on Razorpay Route eligibility + credentials |
-| Admin dashboard | **[Planned]** | Schema for moderation (reports, audit_logs) done; UI/API pending |
-| Search & discovery | **[Planned]** | Full-text index on gigs shipped; API pending |
+| Admin dashboard | **[Planned]** | Schema for moderation (reports, audit_logs) done; UI/API pending (Phase 9) |
+| Search & discovery (gigs + freelancers) | **[Done]** (API-level) | Full-text search, filters, 4 sort modes, pagination, freelancer discovery — tested incl. query plans; live verification pending credentials |
 | Trust & safety (reports, disputes) | **[Partial]** | reports + disputes + dispute_evidence schema + RLS done |
 
 ## Non-functional requirements

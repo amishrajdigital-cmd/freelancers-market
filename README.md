@@ -8,11 +8,15 @@ architecture-ready for international expansion.
 
 ## Status
 
-Phase 2 complete — schema (23 tables), hardened RLS with an executable 43-assertion
-security suite, backend foundation (auth middleware, rate limits, structured logging),
-brand system and landing page. Auth, marketplace, orders and payments are phase-gated —
-see [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status. Features are
-claimed complete only when implemented **and** tested.
+Phases 0–4 implemented on the `vibe/*` PR stack (see
+[`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
+(27 tables), hardened RLS with an executable 119-assertion security suite, backend
+foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
+profile APIs, and the marketplace (gig CRUD via privileged RPCs, full-text search with
+filters/sorts/pagination, saved gigs, freelancer discovery) with its UI. Orders,
+messaging, reviews and payments are phase-gated. Live Supabase behavior is unverified
+until project credentials exist; features are claimed complete only when implemented
+**and** tested.
 
 ## Getting started
 
@@ -26,7 +30,7 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-supabase db push                       # apply migrations 0001-0004
+supabase db push                       # apply migrations 0001-0006
 supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 
@@ -45,7 +49,7 @@ supabase/tests/run.sh                  # RLS/security suite on local Postgres
 |---|---|
 | [Product requirements](docs/PRODUCT_REQUIREMENTS.md) | Modules and per-module status |
 | [Architecture](docs/ARCHITECTURE.md) | System shape, components, decisions |
-| [Database schema](docs/DATABASE_SCHEMA.md) | 23 tables, enums, triggers, conventions |
+| [Database schema](docs/DATABASE_SCHEMA.md) | 27 tables, RPC contracts, indexes, enums, triggers |
 | [API documentation](docs/API_DOCUMENTATION.md) | Endpoints (implemented + phase plan) |
 | [Security](docs/SECURITY.md) | Measures in place, planned controls, threat model |
 | [Technical risks](docs/TECHNICAL_RISKS.md) | Risk register + full RLS policy matrix |

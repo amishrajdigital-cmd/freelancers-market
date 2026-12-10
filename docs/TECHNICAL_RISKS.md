@@ -93,7 +93,7 @@ remains the primary write path (defense in depth, R5).
 - **`TEMP` privilege on `public` schema** not yet revoked (needs a live-project check;
   deferred to Phase 11).
 - **Live behavior unverified.** No Supabase project credentials exist yet: RLS/RPC
-  behavior is proven by the local vanilla-Postgres suite (111 assertions), not against a
+  behavior is proven by the local vanilla-Postgres suite (119 assertions), not against a
   hosted project.
 
 ## Decisions locked for Phase 0
