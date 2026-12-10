@@ -26,3 +26,15 @@ export function createAuthLimiter(options: RateLimitOptions = {}) {
     }
   });
 }
+
+export function createWriteLimiter(options: RateLimitOptions = {}) {
+  return rateLimit({
+    windowMs: options.windowMs ?? 60_000,
+    limit: options.max ?? 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Too many write requests, slow down' }
+    }
+  });
+}

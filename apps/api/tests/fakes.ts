@@ -7,6 +7,25 @@ import type {
   ProfileUpdate,
   SkillRecord
 } from '../src/services/profiles';
+import type {
+  CategoryRecord,
+  FreelancerDiscoveryItem,
+  GigCreateResult,
+  GigListItem,
+  GigPackageRecord,
+  GigRecord,
+  GigStatus,
+  GigStore,
+  Paginated
+} from '../src/services/gigs';
+import type {
+  CreateGigInput,
+  FreelancerListQuery,
+  GigListQuery,
+  GigPackageInput,
+  GigStatusInput,
+  UpdateGigInput
+} from '../src/validation/gigs';
 import type { AuthUser, ProfileContext, UserRole } from '../src/middleware/auth';
 import { ApiError } from '../src/lib/errors';
 
@@ -240,4 +259,283 @@ export function makeAppDeps() {
     return profile ? { role: profile.role, status: profile.status } : null;
   };
   return { authApi, profileStore, fetchProfile };
+}
+
+export interface FakeGig extends Record<string, unknown> {
+  id: string;
+  freelancer_id: string;
+  category_id: string | null;
+  title: string;
+  slug: string;
+  description: string;
+  price_cents: number;
+  delivery_days: number;
+  revisions: number;
+  cover_image_path: string | null;
+  status: 'draft' | 'active' | 'paused' | 'removed';
+  avg_rating: number | null;
+  review_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export function gigFixture(overrides: Partial<FakeGig> = {}): FakeGig {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    freelancer_id: BOB_ID,
+    category_id: null,
+    title: 'I will build your Next.js app',
+    slug: `gig-${crypto.randomUUID().slice(0, 8)}`,
+    description:
+      'A complete description of the Next.js development service offered in this gig listing.',
+    price_cents: 50000,
+    delivery_days: 7,
+    revisions: 1,
+    cover_image_path: null,
+    status: 'active',
+    avg_rating: null,
+    review_count: 0,
+    created_at: now,
+    updated_at: now,
+    ...overrides
+  };
+}
+
+export function gigPackageFixture(tier: 'basic' | 'standard' | 'premium' = 'basic') {
+  return {
+    tier,
+    name: tier === 'basic' ? 'Basic' : tier === 'standard' ? 'Standard' : 'Premium',
+    description: 'A valid package description for testing purposes.',
+    price_cents: tier === 'basic' ? 40000 : tier === 'standard' ? 80000 : 150000,
+    delivery_days: 5,
+    revisions: 1,
+    features: ['1 page']
+  };
+}
+
+export class FakeGigStore implements GigStore {
+  readonly gigs = new Map<string, FakeGig>();
+  readonly savedByUser = new Map<string, Set<string>>();
+  readonly calls: Array<{ method: string; args: unknown }> = [];
+
+  private record(method: string, args: unknown): void {
+    this.calls.push({ method, args });
+  }
+
+  private toListItem(gig: FakeGig): GigListItem {
+    return {
+      id: gig.id,
+      slug: gig.slug,
+      title: gig.title,
+      price_cents: gig.price_cents,
+      delivery_days: gig.delivery_days,
+      revisions: gig.revisions,
+      cover_image_path: gig.cover_image_path,
+      avg_rating: gig.avg_rating,
+      review_count: gig.review_count,
+      category_id: gig.category_id,
+      created_at: gig.created_at,
+      freelancer: {
+        id: gig.freelancer_id,
+        full_name: 'Bob Freelancer',
+        avatar_url: null,
+        is_verified: false,
+        headline: null,
+        city: null,
+        country: null
+      }
+    };
+  }
+
+  async listGigs(query: GigListQuery): Promise<Paginated<GigListItem>> {
+    this.record('listGigs', query);
+    const items = [...this.gigs.values()]
+      .filter((gig) => gig.status === 'active')
+      .sort((a, b) => {
+        if (query.sort === 'price_asc') return a.price_cents - b.price_cents;
+        if (query.sort === 'price_desc') return b.price_cents - a.price_cents;
+        return b.created_at.localeCompare(a.created_at);
+      });
+    const from = (query.page - 1) * query.page_size;
+    return {
+      items: items.slice(from, from + query.page_size).map((gig) => this.toListItem(gig)),
+      total: items.length,
+      page: query.page,
+      page_size: query.page_size
+    };
+  }
+
+  async getGigBySlug(slug: string): Promise<{ gig: GigRecord; packages: GigPackageRecord[] } | null> {
+    this.record('getGigBySlug', slug);
+    for (const gig of this.gigs.values()) {
+      if (gig.slug === slug) {
+        return { gig: { ...gig }, packages: [] };
+      }
+    }
+    return null;
+  }
+
+  async getGigById(id: string): Promise<GigRecord | null> {
+    this.record('getGigById', id);
+    const gig = this.gigs.get(id);
+    return gig ? { ...gig } : null;
+  }
+
+  async getOwnGig(
+    ownerId: string,
+    gigId: string
+  ): Promise<{ gig: GigRecord; packages: GigPackageRecord[]; skill_ids: string[] } | null> {
+    this.record('getOwnGig', { ownerId, gigId });
+    const gig = this.gigs.get(gigId);
+    if (!gig || gig.freelancer_id !== ownerId) {
+      return null;
+    }
+    return { gig: { ...gig }, packages: [], skill_ids: [] };
+  }
+
+  async listOwnGigs(freelancerId: string, page: number, pageSize: number): Promise<Paginated<GigRecord>> {
+    this.record('listOwnGigs', { freelancerId, page, pageSize });
+    const items = [...this.gigs.values()].filter((gig) => gig.freelancer_id === freelancerId);
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize).map((gig) => ({ ...gig })),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async createGig(freelancerId: string, input: CreateGigInput): Promise<GigCreateResult> {
+    this.record('createGig', { freelancerId, input });
+    const gig = gigFixture({
+      freelancer_id: freelancerId,
+      title: input.title,
+      description: input.description,
+      category_id: input.category_id ?? null,
+      status: input.status,
+      price_cents: Math.min(...input.packages.map((p) => p.price_cents))
+    });
+    this.gigs.set(gig.id, gig);
+    return { id: gig.id, slug: gig.slug, status: gig.status, price_cents: gig.price_cents };
+  }
+
+  async updateGig(ownerId: string, gigId: string, input: UpdateGigInput): Promise<{ id: string }> {
+    this.record('updateGig', { ownerId, gigId, input });
+    const gig = this.gigs.get(gigId);
+    if (!gig || gig.freelancer_id !== ownerId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Gig not found');
+    }
+    if (input.expected_updated_at && input.expected_updated_at !== gig.updated_at) {
+      throw new ApiError(409, 'CONCURRENT_UPDATE', 'The listing changed since you loaded it');
+    }
+    return { id: gigId };
+  }
+
+  async setGigStatus(ownerId: string, gigId: string, input: GigStatusInput): Promise<{ id: string; status: GigStatus }> {
+    this.record('setGigStatus', { ownerId, gigId, input });
+    const gig = this.gigs.get(gigId);
+    if (!gig || gig.freelancer_id !== ownerId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Gig not found');
+    }
+    if (input.expected_updated_at && input.expected_updated_at !== gig.updated_at) {
+      throw new ApiError(409, 'CONCURRENT_UPDATE', 'The listing changed since you loaded it');
+    }
+    if (gig.status !== input.status) {
+      if (gig.status === 'removed') {
+        throw new ApiError(422, 'INVALID_TRANSITION', 'Removed listings are terminal');
+      }
+      if (gig.status === 'draft' && input.status === 'paused') {
+        throw new ApiError(422, 'INVALID_TRANSITION', 'This status change is not allowed');
+      }
+    }
+    gig.status = input.status;
+    return { id: gigId, status: input.status };
+  }
+
+  async replacePackages(
+    ownerId: string,
+    gigId: string,
+    packages: GigPackageInput[]
+  ): Promise<{ id: string; price_cents: number }> {
+    this.record('replacePackages', { ownerId, gigId, packages });
+    const gig = this.gigs.get(gigId);
+    if (!gig || gig.freelancer_id !== ownerId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Gig not found');
+    }
+    const basic = packages.find((p) => p.tier === 'basic');
+    if (!basic || basic.price_cents <= 0) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'A basic package is required');
+    }
+    gig.price_cents = basic.price_cents;
+    return { id: gigId, price_cents: basic.price_cents };
+  }
+
+  async saveGig(userId: string, gigId: string): Promise<void> {
+    this.record('saveGig', { userId, gigId });
+    const gig = this.gigs.get(gigId);
+    if (!gig || gig.status !== 'active') {
+      throw new ApiError(404, 'NOT_FOUND', 'Gig not found');
+    }
+    const set = this.savedByUser.get(userId) ?? new Set<string>();
+    set.add(gigId);
+    this.savedByUser.set(userId, set);
+  }
+
+  async unsaveGig(userId: string, gigId: string): Promise<void> {
+    this.record('unsaveGig', { userId, gigId });
+    this.savedByUser.get(userId)?.delete(gigId);
+  }
+
+  async listSavedGigs(userId: string, page: number, pageSize: number): Promise<Paginated<GigListItem>> {
+    this.record('listSavedGigs', { userId, page, pageSize });
+    const ids = this.savedByUser.get(userId) ?? new Set<string>();
+    const items = [...ids]
+      .map((id) => this.gigs.get(id))
+      .filter((gig): gig is FakeGig => Boolean(gig));
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize).map((gig) => this.toListItem(gig)),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async listCategories(): Promise<CategoryRecord[]> {
+    this.record('listCategories', undefined);
+    return [
+      { id: 'cat-1', name: 'Development & IT', slug: 'development-it' }
+    ];
+  }
+
+  async listSkills(): Promise<SkillRecord[]> {
+    this.record('listSkills', undefined);
+    return [{ id: 'skill-1', name: 'React', slug: 'react' }];
+  }
+
+  async listFreelancers(query: FreelancerListQuery): Promise<Paginated<FreelancerDiscoveryItem>> {
+    this.record('listFreelancers', query);
+    const freelancerIds = new Set(
+      [...this.gigs.values()].filter((gig) => gig.status === 'active').map((gig) => gig.freelancer_id)
+    );
+    const items: FreelancerDiscoveryItem[] = [...freelancerIds].map((id) => ({
+      id,
+      full_name: 'Bob Freelancer',
+      headline: 'Full-stack developer',
+      avatar_url: null,
+      hourly_rate_cents: 500000,
+      is_verified: false,
+      city: null,
+      country: null,
+      skills: [{ id: 'skill-1', name: 'React', slug: 'react' }]
+    }));
+    const from = (query.page - 1) * query.page_size;
+    return {
+      items: items.slice(from, from + query.page_size),
+      total: items.length,
+      page: query.page,
+      page_size: query.page_size
+    };
+  }
 }
