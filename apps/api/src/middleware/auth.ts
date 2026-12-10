@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { unauthenticatedError, forbiddenError, ApiError } from '../lib/errors';
+import type { AccountStatus } from '../services/profiles';
 
 export type UserRole = 'client' | 'freelancer' | 'admin';
 
@@ -9,11 +10,17 @@ export interface AuthUser {
   email?: string;
 }
 
+export interface ProfileContext {
+  role: UserRole;
+  status: AccountStatus;
+}
+
 export type TokenVerifier = (token: string) => Promise<AuthUser>;
-export type ProfileRoleFetcher = (userId: string) => Promise<UserRole>;
+export type ProfileFetcher = (userId: string) => Promise<ProfileContext | null>;
 
 export interface AuthedRequest extends Request {
   user?: AuthUser;
+  profile?: ProfileContext;
   profileRole?: UserRole;
 }
 
@@ -24,20 +31,6 @@ export function supabaseTokenVerifier(client: SupabaseClient): TokenVerifier {
       throw unauthenticatedError('Invalid or expired session token');
     }
     return { id: data.user.id, email: data.user.email ?? undefined };
-  };
-}
-
-export function supabaseProfileRoleFetcher(client: SupabaseClient): ProfileRoleFetcher {
-  return async (userId) => {
-    const { data, error } = await client
-      .from('profiles')
-      .select('role')
-      .eq('id', userId)
-      .single();
-    if (error || !data) {
-      throw new ApiError(404, 'PROFILE_NOT_FOUND', 'Profile not found for this user');
-    }
-    return data.role as UserRole;
   };
 }
 
@@ -65,8 +58,8 @@ export function createRequireAuth(verifyToken: TokenVerifier) {
   };
 }
 
-export function createLoadProfileRole(fetchRole: ProfileRoleFetcher) {
-  return async function loadProfileRole(
+export function createLoadProfile(fetchProfile: ProfileFetcher) {
+  return async function loadProfile(
     req: AuthedRequest,
     _res: Response,
     next: NextFunction
@@ -76,7 +69,23 @@ export function createLoadProfileRole(fetchRole: ProfileRoleFetcher) {
       return;
     }
     try {
-      req.profileRole = await fetchRole(req.user.id);
+      const profile = await fetchProfile(req.user.id);
+      if (!profile) {
+        next(new ApiError(404, 'PROFILE_NOT_FOUND', 'Profile not found for this user'));
+        return;
+      }
+      if (profile.status === 'suspended') {
+        next(forbiddenError('This account has been suspended'));
+        req.profile = profile;
+        return;
+      }
+      if (profile.status === 'deactivated') {
+        next(new ApiError(403, 'ACCOUNT_DEACTIVATED', 'This account has been deactivated'));
+        req.profile = profile;
+        return;
+      }
+      req.profile = profile;
+      req.profileRole = profile.role;
       next();
     } catch (err) {
       next(err);
@@ -90,11 +99,11 @@ export function requireRole(...roles: UserRole[]) {
     _res: Response,
     next: NextFunction
   ): void {
-    if (!req.user || !req.profileRole) {
+    if (!req.user || !req.profile) {
       next(unauthenticatedError());
       return;
     }
-    if (!roles.includes(req.profileRole)) {
+    if (!roles.includes(req.profile.role)) {
       next(forbiddenError('Insufficient role for this operation'));
       return;
     }

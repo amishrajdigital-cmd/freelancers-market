@@ -1,17 +1,79 @@
-import Link from 'next/link';
+'use client';
 
-export const metadata = { title: 'Sign in' };
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { Alert, AuthCard, AuthFooter, Button, Field, inputClass } from '@/components/ui';
 
 export default function SignInPage() {
+  const { login } = useAuth();
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      await login(email, password);
+      router.push('/dashboard');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'ACCOUNT_DEACTIVATED') {
+        setError('This account has been deactivated.');
+      } else if (err instanceof ApiError && err.code === 'ACCOUNT_SUSPENDED') {
+        setError('This account has been suspended. Contact support.');
+      } else {
+        setError('Invalid email or password.');
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col items-center px-4 py-24 text-center">
-      <h1 className="font-display text-3xl font-bold text-slate-900">Sign in</h1>
-      <p className="mt-4 max-w-xl text-slate-600">
-        Authentication is part of Phase 1 of the development roadmap and is not available yet.
-      </p>
-      <Link href="/" className="mt-8 text-sm font-semibold text-brand-600 hover:text-brand-700">
-        ← Back to home
-      </Link>
-    </div>
+    <AuthCard title="Sign in" subtitle="Welcome back to Freelancers Market.">
+      <form onSubmit={onSubmit} className="space-y-4">
+        {error ? <Alert tone="error">{error}</Alert> : null}
+
+        <Field label="Email">
+          <input
+            className={inputClass}
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoComplete="email"
+          />
+        </Field>
+
+        <Field label="Password">
+          <input
+            className={inputClass}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete="current-password"
+          />
+        </Field>
+
+        <div className="text-right">
+          <Link href="/forgot-password" className="text-sm font-medium text-brand-600 hover:text-brand-700">
+            Forgot password?
+          </Link>
+        </div>
+
+        <Button type="submit" full disabled={pending}>
+          {pending ? 'Signing in…' : 'Sign in'}
+        </Button>
+      </form>
+
+      <AuthFooter text="New to Freelancers Market?" href="/signup" linkText="Create an account" />
+    </AuthCard>
   );
 }

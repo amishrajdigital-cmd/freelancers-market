@@ -277,6 +277,50 @@ select tests.assert_query_count(
   format('select count(*) from public.gig_packages where gig_id = %L', :'gig1_id'),
   1, 'H8: packages readable on active gig');
 
+-- ═════════════════════════ H9: auth & profile fields ═════════════════════════
+
+reset role;
+-- signup role sanitization: metadata role='admin' must still yield 'client'
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('55555555-5555-5555-5555-555555555555', 'eve@test.local',
+   '{"full_name": "Eve Attacker", "role": "admin"}');
+
+select tests.assert_query_count(
+  'select count(*) from public.profiles where id = ''55555555-5555-5555-5555-555555555555'' and role = ''admin''',
+  0, 'H9: signup metadata cannot assign admin role');
+select tests.assert_query_count(
+  'select count(*) from public.profiles where id = ''55555555-5555-5555-5555-555555555555'' and role = ''client''',
+  1, 'H9: signup defaults to client role');
+
+set request.jwt.claim.sub = :'alice_id';
+set role authenticated;
+
+select tests.assert_error(
+  format('update public.profiles set status = %L where id = %L', 'active', :'alice_id'),
+  'H9: suspended user cannot self-reactivate (column not granted)');
+select tests.assert_error(
+  format('update public.profiles set role = %L where id = %L', 'admin', :'alice_id'),
+  'H9: role remains unwritable through authenticated role');
+
+reset role;
+set request.jwt.claim.sub = :'bob_id';
+set role authenticated;
+
+select tests.assert_rowcount(
+  format('insert into public.profile_education (freelancer_id, school, degree, start_year, end_year) values (%L, %L, %L, 2015, 2019)',
+    :'bob_id', 'Indian Institute of Technology', 'B.Tech Computer Science', 2015, 2019),
+  1, 'H9: freelancer can add education');
+select tests.assert_error(
+  format('insert into public.profile_education (freelancer_id, school, start_year, end_year) values (%L, %L, 2019, 2015)',
+    :'bob_id', 'Invalid years'),
+  'H9: education year range enforced');
+select tests.assert_rowcount(
+  format('update public.profile_education set degree = %L where freelancer_id = %L', 'B.Tech CS', :'bob_id'),
+  1, 'H9: freelancer can edit own education');
+select tests.assert_rowcount(
+  format('delete from public.profile_education where freelancer_id = %L', :'bob_id'),
+  1, 'H9: freelancer can delete own education');
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

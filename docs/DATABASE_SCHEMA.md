@@ -1,14 +1,14 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**23 tables** after migration 0004. All tables have RLS enabled; the policy matrix is
+**24 tables** after migration 0005. All tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
 ## Tables
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `profiles` | 1:1 extension of `auth.users`; role, profile fields, client company fields | `role` enum default `client`; `is_verified` not user-writable; languages text[] |
+| `profiles` | 1:1 extension of `auth.users`; role, profile fields, client company fields, account `status` | `role` enum; `is_verified`/`role`/`status` not user-writable via RLS; signup metadata can only set `freelancer` (else `client`) — never `admin` |
 | `categories` | Gig/project taxonomy (tree via `parent_id`) | `slug` unique |
 | `skills` | Skill taxonomy | `name`/`slug` unique |
 | `freelancer_skills` | Freelancer ↔ skill | PK composite |
@@ -27,6 +27,7 @@ in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 | `payouts` | Freelancer earnings out | status enum; freelancer read-only |
 | `refunds` | Refund ledger | linked to payment + order |
 | `saved_gigs` / `saved_freelancers` | Favourites | PK composite; owner-only; no self-save |
+| `profile_education` | Freelancer education entries | owner-writable, publicly readable; year range check |
 | `reports` | Trust & safety queue | entity_type check; reporter sees own; admin moderates |
 | `audit_logs` | Administrative action trail | admin read-only |
 

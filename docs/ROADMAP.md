@@ -8,7 +8,7 @@ tested. Current state reflects PRs #1–#4 (main receives changes only via appro
 | 0 — Audit & foundation | Repo audit, monorepo, CI, baseline schema/API/web, docs | ✅ Completed and tested (PR #2) |
 | 1 — Security hardening | All 7 review findings fixed; full RLS audit; executable policy suite | ✅ Completed and tested (PR #3, 43/43 assertions) |
 | 2 — DB & backend foundation | Schema completion (23 tables), profile enrichment, financial/moderation tables, logging, auth middleware, rate limits, `/me`, decision log, doc set | ✅ Completed and tested (PR #4) |
-| 3 — Auth & profiles | Supabase Auth wiring, register/login/reset, profile CRUD, avatars, dashboards | ⏳ Not started — **blocked on Supabase project credentials** (middleware + role model ready) |
+| 3 — Auth & profiles | Auth endpoints (register/login/refresh/logout/forgot/reset), account status, profile CRUD + completion, education/portfolio/skills APIs, full auth + onboarding + dashboard + settings UI | ✅ Completed and tested at API level (PR #5); **live behavior unverified** until Supabase credentials exist — frontend flows are wired but unexercised end-to-end |
 | 4 — Marketplace | Gigs CRUD + search/filter/sort/pagination, categories, saved gigs | ⏳ Not started (schema ready) |
 | 5 — Projects & proposals | Briefs, proposals, hiring flow | ⏳ Not started (schema + hardened policies ready) |
 | 6 — Orders & messaging | Order lifecycle with locking, deliverables, conversations, notifications | ⏳ Not started (schema ready) |
