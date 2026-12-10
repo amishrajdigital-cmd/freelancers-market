@@ -1,7 +1,8 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**24 tables** after migration 0005. All tables have RLS enabled; the policy matrix is
+**27 tables** after migration 0006 (17 in 0001, 8 in 0004, 1 each in 0005/0006). All
+tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
 ## Tables
@@ -12,8 +13,9 @@ in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 | `categories` | Gig/project taxonomy (tree via `parent_id`) | `slug` unique |
 | `skills` | Skill taxonomy | `name`/`slug` unique |
 | `freelancer_skills` | Freelancer ↔ skill | PK composite |
-| `gigs` | Service listings | title 8–120, description 50–10000, price > 0; full-text GIN index; `avg_rating`/`review_count` trigger-maintained |
-| `gig_packages` | Basic/standard/premium tiers per gig | `unique (gig_id, tier)`; price > 0 |
+| `gigs` | Service listings | title 8–120, description 50–10000, price > 0; full-text GIN index; `avg_rating`/`review_count` trigger-maintained; `updated_at` used for optimistic concurrency |
+| `gig_packages` | Basic/standard/premium tiers per gig | `unique (gig_id, tier)`; price > 0; basic tier required for `active` (enforced in RPCs) |
+| `gig_skills` (0006) | Gig ↔ skill tags (max 10 per gig, enforced in `create_gig`/`update_gig`) | PK `(gig_id, skill_id)`; owner-scoped RLS via parent gig |
 | `portfolio_items` | Freelancer work samples | ordered by `display_order` |
 | `projects` | Client briefs | budget range check |
 | `proposals` | Freelancer bids | `unique (project_id, freelancer_id)`; status transitions policy-enforced |
@@ -42,6 +44,39 @@ in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 - `set_updated_at` on mutable tables.
 - `prevent_role_change` → role changes only by service role / owner / superuser.
 - `refresh_gig_rating` (SECURITY DEFINER) → maintains gig rating aggregates.
+
+## Privileged RPCs (migration 0006)
+
+All four write RPCs are `SECURITY DEFINER` with `set search_path = ''` and fully
+qualified object references; `EXECUTE` is revoked from `public`/`anon`/`authenticated`
+and granted only to `service_role` (the API's key — never the frontend's):
+
+| RPC | Purpose | Transactional guarantees |
+|---|---|---|
+| `create_gig(p_owner, p_payload)` | Gig + packages + skills in one statement | Atomic; slug derived from title; basic-tier + price-sync on create |
+| `replace_gig_packages(p_owner, p_gig_id, p_packages)` | Full package-set replacement | Atomic delete+insert; recomputes `price_cents` from basic tier; rejects empty set |
+| `set_gig_status(p_owner, p_gig_id, p_new, p_expected_updated_at)` | `draft/paused → active`, `active → paused/removed` | `active` requires ≥ 1 package (`NO_PACKAGES`); invalid transitions raise `INVALID_TRANSITION`; `expected_updated_at` mismatch → 40001 `CONCURRENT_UPDATE` (optimistic locking) |
+| `update_gig(p_owner, p_gig_id, p_fields, p_skill_ids, p_expected_updated_at)` | Whitelisted gig fields + skill associations atomically | Single-row `UPDATE` + skill replacement inside one transaction; status/price/slug/aggregates not updatable; optimistic locking as above |
+
+`search_gigs(...)` is `SECURITY INVOKER` (RLS applies), active-gigs only, with
+whitelisted dynamic `ORDER BY` (`relevance`/`newest`/`price_asc`/`price_desc`/`rating`),
+`count(*) over ()` for exact totals and offset pagination (page ≤ 100, page_size ≤ 48).
+
+Error mapping lives in `apps/api/src/services/gigs.ts` (`mapGigRpcError`): 404
+`GIG_NOT_FOUND`, 403 `FORBIDDEN`, 409 `CONCURRENT_UPDATE`, 422 `NO_PACKAGES` /
+`INVALID_TRANSITION` / `VALIDATION`.
+
+## Indexes added in 0006
+
+- `idx_gigs_active_created (created_at desc) where status='active'`
+- `idx_gigs_active_price (price_cents) where status='active'`
+- `idx_gigs_active_rating (avg_rating desc nulls last, review_count desc) where status='active'` — key order matches the rating sort exactly
+- `idx_gig_skills_skill (skill_id)`
+- `idx_saved_gigs_user (user_id, created_at desc)`
+
+Execution plans for every sort shape plus full-text search are asserted in the test
+suite (`P4: search plan shapes`) under `enable_seqscan = off`, and benchmarked with
+`EXPLAIN (ANALYZE, BUFFERS)` on 1,121 active gigs (all shapes index-backed, 0.1–1.2 ms).
 
 ## Conventions
 

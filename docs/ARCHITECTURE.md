@@ -33,8 +33,28 @@ Next.js (apps/web)  ──HTTP──▶  Express API (apps/api)  ──service-r
 | `src/routes/` | Versioned route modules |
 
 Frontend structure (`apps/web`): Next.js App Router, `components/` design system,
-`lib/` shared data. Landing page shipped; auth-gated pages are placeholders until
-Phase 3.
+`lib/` shared data. Shipped: landing page, full auth flows (register/login/verify/
+reset), onboarding, dashboard, settings, **marketplace** — explore (`/gigs`) with
+search/filters/sort/pagination, gig detail with package selector + save,
+freelancer discovery (`/freelancers`) + public profile pages, gig management
+(`/dashboard/gigs` create/edit/status), saved listings (`/saved`).
+
+## Marketplace write path (Phase 4)
+
+Gig writes never touch tables directly from the API's service-role client; they call
+privileged Postgres functions (`create_gig`, `replace_gig_packages`, `set_gig_status`,
+`update_gig`) that re-validate ownership, role eligibility (freelancer + active status),
+field whitelists and optimistic-concurrency tokens (`expected_updated_at`) **inside the
+database transaction**. This makes multi-row invariants (package-set atomicity, basic-tier
+requirement for `active`, price↔basic-tier sync) impossible to violate from any caller,
+including the API itself. The service-role key (`p_owner` caveat: the API *asserts* the
+caller's identity from the verified JWT; the RPC trusts it only because that key never
+leaves the API process) is documented in `docs/SECURITY.md` and ADR-009.
+
+Public search runs through `search_gigs`, a `SECURITY INVOKER` function so RLS still
+applies, with a whitelisted dynamic `ORDER BY` (no user-controlled SQL), GIN full-text
+index and partial active-status indexes; pagination is offset-based with exact totals
+(count window), page ≤ 100, page_size ≤ 48.
 
 ## Key decisions
 

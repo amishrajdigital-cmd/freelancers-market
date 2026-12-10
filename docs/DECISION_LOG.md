@@ -41,3 +41,41 @@ Applied to profiles, gigs, proposals, notifications.
 ## ADR-008 — Modular monolith, no microservices
 Single Express app with route/service layering; scale later by extraction if metrics
 demand. Keeps hosting cost and operational complexity low for launch.
+
+## ADR-009 — Privileged-RPC write boundary for gigs (Phase 4)
+
+Gig creation, package replacement, status transitions and field updates are single
+Postgres functions (`SECURITY DEFINER`, `set search_path = ''`, fully qualified names,
+`EXECUTE` granted to `service_role` only) instead of multi-statement API code. Reasons:
+package-set replacement and the "active requires a basic package" invariant span several
+rows and must be atomic under concurrency; enforcing them next to the data makes them
+hold for every caller, not just our API. **Caveat made explicit:** `p_owner` is an
+API-supplied parameter — with the service-role key the RPC cannot independently
+authenticate the caller, so the primary authorization boundary remains the API
+(JWT verification, DB-loaded role + account status, ownership pre-checks and rate
+limiting); the RPC is the tamper-proof second line, not a substitute. The service-role
+key is API-process-only and never reaches the frontend (verified: no Supabase client in
+`apps/web`).
+
+## ADR-010 — Search implementation (Phase 4)
+
+`search_gigs` is a `SECURITY INVOKER` plpgsql function so RLS applies to every plan; the
+`ORDER BY` is assembled from a whitelist (never string-interpolated from user input).
+Relevance = `ts_rank(to_tsvector(title || ' ' || description), plainto_tsquery(q))`
+backed by the GIN index from migration 0001; rating sort uses a partial index keyed
+`avg_rating desc nulls last, review_count desc` (explicit `NULLS LAST` because Postgres
+defaults to `NULLS FIRST` for `DESC`). Pagination is offset-based with exact totals via
+`count(*) over ()` — correct for page ≤ 100; keyset pagination is the documented upgrade
+path if listing volume grows past that. Plans for all four sort shapes plus FTS are
+asserted in the test suite (under `enable_seqscan = off`) and were benchmarked with
+`EXPLAIN (ANALYZE, BUFFERS)` on 1,121 active gigs: every shape index-backed, ≤ 1.2 ms.
+
+## ADR-011 — RLS hardening discovered while wiring gig policies (Phase 4)
+
+Reviewing policy behavior for Phase 4 surfaced that `gigs_admin_all` (migration 0002)
+used `FOR ALL ... with check (true)`; PostgreSQL ignores the `USING` clause for the
+INSERT leg of `FOR ALL` policies, so any authenticated user could insert gig rows
+directly. Fixed in 0006 by recreating the policy with `with check (public.is_admin())`
+— additive, tested (client-role direct-insert denial + admin regression test in
+`security_tests.sql`). Also strengthened `gigs_insert_own`/`gigs_update_own` with
+freelancer-role + active-account existence checks.
