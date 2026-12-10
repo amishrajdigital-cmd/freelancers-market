@@ -19,8 +19,11 @@ export function SiteHeader() {
         </Link>
 
         <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
-          <Link href="/#categories" className="transition hover:text-brand-600">
-            Categories
+          <Link href="/gigs" className="transition hover:text-brand-600">
+            Explore services
+          </Link>
+          <Link href="/freelancers" className="transition hover:text-brand-600">
+            Freelancers
           </Link>
           <Link href="/#how-it-works" className="transition hover:text-brand-600">
             How it works
@@ -40,6 +43,12 @@ export function SiteHeader() {
                 className="hidden text-sm font-medium text-slate-700 transition hover:text-brand-600 sm:block"
               >
                 Dashboard
+              </Link>
+              <Link
+                href="/saved"
+                className="hidden text-sm font-medium text-slate-700 transition hover:text-brand-600 sm:block"
+              >
+                Saved
               </Link>
               <Link
                 href="/settings/profile"
