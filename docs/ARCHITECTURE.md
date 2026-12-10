@@ -51,8 +51,12 @@ including the API itself. The service-role key (`p_owner` caveat: the API *asser
 caller's identity from the verified JWT; the RPC trusts it only because that key never
 leaves the API process) is documented in `docs/SECURITY.md` and ADR-009.
 
-All listing reads run through `search_gigs`, a `SECURITY INVOKER` function so RLS still
-applies — with or without a free-text query — because it is the only path that supports
+All listing reads run through `search_gigs`, a `SECURITY INVOKER` function — RLS governs
+the plan for the invoking role. The API calls it with the service-role client (BYPASSRLS),
+so on that path the binding restrictions are the function's own `status = 'active'`
+filter and its public-card-only output, not RLS; SECURITY INVOKER (not DEFINER) keeps RLS
+enforced if anon/authenticated roles ever invoke it directly. With or without a free-text
+query — it is the only path that supports
 every filter combination (category, skill, price, rating, delivery) together with all
 four sort modes, exact counts and pagination. The `ORDER BY` is assembled from a
 whitelist (no user-controlled SQL), full-text search uses the GIN index from migration

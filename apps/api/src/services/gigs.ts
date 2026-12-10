@@ -169,7 +169,17 @@ export class SupabaseGigStore implements GigStore {
     // Every listing query (with or without `q`) goes through the search_gigs RPC:
     // it is the only path that supports all filter combinations (category, skill,
     // price, rating, delivery) together with all four sort modes, exact counts
-    // and pagination. The RPC is SECURITY INVOKER, so RLS still applies.
+    // and pagination.
+    //
+    // Authorization boundary: `this.admin` is the service-role client, whose
+    // Postgres role has BYPASSRLS — RLS does NOT constrain this execution
+    // context, SECURITY INVOKER notwithstanding. (SECURITY INVOKER still
+    // matters: if the same function is ever invoked by anon/authenticated
+    // roles directly, RLS applies — unlike a SECURITY DEFINER function, which
+    // would bypass RLS for every caller.) What actually restricts this read:
+    // the function body itself filters `status = 'active'` at the data level,
+    // it returns only public card fields, and the service-role key never
+    // leaves this process (see docs/SECURITY.md).
     const { data, error } = await this.admin.rpc('search_gigs', {
       p_query: query.q ?? null,
       p_category_slug: query.category ?? null,
@@ -186,9 +196,33 @@ export class SupabaseGigStore implements GigStore {
       throw mapGigRpcError(error);
     }
     const rows = (data ?? []) as Array<Record<string, unknown>>;
+    let total = rows[0] !== undefined ? Number(rows[0].o_total_count) : 0;
+    if (rows.length === 0 && query.page > 1) {
+      // The count window only materializes on returned rows, so a page beyond
+      // the last result would lose the exact total. (An empty page 1 means
+      // zero matches, so no recovery is needed there.) Recover the exact
+      // total with one count-only call (first row of the first page).
+      const countResult = await this.admin.rpc('search_gigs', {
+        p_query: query.q ?? null,
+        p_category_slug: query.category ?? null,
+        p_skill_slug: query.skill ?? null,
+        p_min_price_cents: query.min_price ?? null,
+        p_max_price_cents: query.max_price ?? null,
+        p_min_rating: query.min_rating ?? null,
+        p_delivery_days: query.delivery_days ?? null,
+        p_sort: query.sort,
+        p_page: 1,
+        p_page_size: 1
+      });
+      if (countResult.error) {
+        throw mapGigRpcError(countResult.error);
+      }
+      const countRows = (countResult.data ?? []) as Array<Record<string, unknown>>;
+      total = countRows[0] !== undefined ? Number(countRows[0].o_total_count) : 0;
+    }
     return {
       items: rows.map(mapSearchRow),
-      total: rows[0] !== undefined ? Number(rows[0].o_total_count) : 0,
+      total,
       page: query.page,
       page_size: query.page_size
     };

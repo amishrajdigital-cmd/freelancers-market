@@ -59,8 +59,14 @@ key is API-process-only and never reaches the frontend (verified: no Supabase cl
 
 ## ADR-010 — Search implementation (Phase 4)
 
-`search_gigs` is a `SECURITY INVOKER` plpgsql function so RLS applies to every plan; the
-`ORDER BY` is assembled from a whitelist (never string-interpolated from user input).
+`search_gigs` is a `SECURITY INVOKER` plpgsql function — RLS governs the plan for
+whichever role invokes it. Note the actual boundary for the API path: the API calls it
+with the service-role client, whose Postgres role has BYPASSRLS, so RLS does **not**
+constrain that execution context. What restricts the read is (a) the function body's own
+`status = 'active'` filter at the data level, (b) its restriction to public card fields,
+and (c) the service-role key never leaving the API process. SECURITY INVOKER (rather
+than DEFINER) still matters: invoked by anon/authenticated roles directly, RLS applies —
+a SECURITY DEFINER search function would bypass RLS for every caller.
 Relevance = `ts_rank(to_tsvector(title || ' ' || description), plainto_tsquery(q))`
 backed by the GIN index from migration 0001; rating sort uses a partial index keyed
 `avg_rating desc nulls last, review_count desc` (explicit `NULLS LAST` because Postgres

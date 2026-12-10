@@ -799,6 +799,18 @@ select tests.assert_true(
   (select o_total_count from public.search_gigs('sort fixture', null, null, null, null, null, null, 'relevance', 1, 1) limit 1) = 3,
   'P4: search_gigs exact total covers all matching rows, not just the page');
 
+select tests.assert_true(
+  (select count(*) from public.search_gigs(null, null, null, null, null, null, null, 'newest', 99, 24)) = 0,
+  'P4: search_gigs page beyond the last result returns zero rows (API store recovers the total with a count-only call)');
+
+select tests.assert_true(
+  (select count(*) from public.search_gigs(null, null, null, null, null, null, null, 'newest', 2, 2))
+  = least(
+      (select count(*) from public.gigs where status = 'active') - 2,
+      2
+    ),
+  'P4: search_gigs partial last page returns only the remaining rows');
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

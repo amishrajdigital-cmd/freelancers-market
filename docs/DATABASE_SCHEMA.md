@@ -58,9 +58,14 @@ and granted only to `service_role` (the API's key — never the frontend's):
 | `set_gig_status(p_owner, p_gig_id, p_new, p_expected_updated_at)` | `draft/paused → active`, `active → paused/removed` | `active` requires ≥ 1 package (`NO_PACKAGES`); invalid transitions raise `INVALID_TRANSITION`; `expected_updated_at` mismatch → 40001 `CONCURRENT_UPDATE` (optimistic locking) |
 | `update_gig(p_owner, p_gig_id, p_fields, p_skill_ids, p_expected_updated_at)` | Whitelisted gig fields + skill associations atomically | Single-row `UPDATE` + skill replacement inside one transaction; status/price/slug/aggregates not updatable; optimistic locking as above |
 
-`search_gigs(...)` is `SECURITY INVOKER` (RLS applies), active-gigs only, with
+`search_gigs(...)` is `SECURITY INVOKER` (RLS applies to the invoking role; the API's
+service-role client has BYPASSRLS, so on the API path the function's own
+`status = 'active'` filter is the binding restriction), active-gigs only, with
 whitelisted dynamic `ORDER BY` (`relevance`/`newest`/`price_asc`/`price_desc`/`rating`),
 `count(*) over ()` for exact totals and offset pagination (page ≤ 100, page_size ≤ 48).
+A page beyond the last result returns zero rows (the count window only materializes on
+returned rows); the API store recovers the exact total with one count-only call in that
+case.
 
 Error mapping lives in `apps/api/src/services/gigs.ts` (`mapGigRpcError`): 404
 `GIG_NOT_FOUND`, 403 `FORBIDDEN`, 409 `CONCURRENT_UPDATE`, 422 `NO_PACKAGES` /
