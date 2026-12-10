@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Find Talent — Freelancers Market</title>
+  <meta name="description" content="Browse vetted freelance developers, designers, writers, and marketers on Freelancers Market." />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <nav class="container nav">
+      <a class="brand" href="index.html">Freelancers<span>Market</span></a>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="freelancers.html">Find Talent</a></li>
+        <li><a href="pricing.html">Pricing</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a class="btn btn-primary btn-sm" href="contact.html#join">Join as Freelancer</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="container">
+        <h1 class="section-title">Find talent</h1>
+        <p class="section-sub">Vetted professionals across development, design, writing, and marketing.</p>
+        <div class="chips" id="category-bar" role="group" aria-label="Filter by category"></div>
+        <div class="grid grid-3" id="directory-grid"></div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container center">
+        <h2>Can't find the right fit?</h2>
+        <p>Tell us what you need and we'll match you within 48 hours.</p>
+        <a class="btn btn-light" href="contact.html">Request a match</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <a class="brand" href="index.html">Freelancers<span>Market</span></a>
+        <p class="muted">Connecting great work with great people since 2024.</p>
+      </div>
+      <div>
+        <h4>Platform</h4>
+        <a href="freelancers.html">Find talent</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="about.html#how">How it works</a>
+      </div>
+      <div>
+        <h4>Company</h4>
+        <a href="about.html">About</a>
+        <a href="contact.html">Contact</a>
+        <a href="contact.html#join">Join as freelancer</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span id="year"></span> Freelancers Market. All rights reserved.</span>
+    </div>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

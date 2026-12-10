@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact — Freelancers Market</title>
+  <meta name="description" content="Get in touch with Freelancers Market or apply to join as a freelancer." />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <nav class="container nav">
+      <a class="brand" href="index.html">Freelancers<span>Market</span></a>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="freelancers.html">Find Talent</a></li>
+        <li><a href="pricing.html">Pricing</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a class="btn btn-primary btn-sm" href="contact.html#join">Join as Freelancer</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <section class="section" id="join">
+      <div class="container contact-grid">
+        <div class="contact-info">
+          <h1 class="section-title" style="text-align:left">Get in touch</h1>
+          <p>Questions about hiring, pricing, or joining as a freelancer? We reply within one business day.</p>
+          <ul class="contact-list">
+            <li><strong>Email:</strong> hello@freelancersmarket.example</li>
+            <li><strong>Support:</strong> 7 days a week, 9:00–21:00 UTC</li>
+            <li><strong>New freelancers:</strong> applications reviewed weekly</li>
+          </ul>
+        </div>
+        <form class="card" id="contact-form" novalidate>
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" type="text" placeholder="Your name" required />
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" placeholder="you@company.com" required />
+          </div>
+          <div class="field">
+            <label for="topic">I'm here to</label>
+            <select id="topic" name="topic">
+              <option value="hire">Hire a freelancer</option>
+              <option value="join">Join as a freelancer</option>
+              <option value="support">Get support</option>
+              <option value="sales">Talk to sales</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="message">Message</label>
+            <textarea id="message" name="message" rows="5" placeholder="Tell us about your project or question" required></textarea>
+          </div>
+          <button class="btn btn-primary btn-block" type="submit">Send message</button>
+          <p class="form-note" id="form-note" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <a class="brand" href="index.html">Freelancers<span>Market</span></a>
+        <p class="muted">Connecting great work with great people since 2024.</p>
+      </div>
+      <div>
+        <h4>Platform</h4>
+        <a href="freelancers.html">Find talent</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="about.html#how">How it works</a>
+      </div>
+      <div>
+        <h4>Company</h4>
+        <a href="about.html">About</a>
+        <a href="contact.html">Contact</a>
+        <a href="contact.html#join">Join as freelancer</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span id="year"></span> Freelancers Market. All rights reserved.</span>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
