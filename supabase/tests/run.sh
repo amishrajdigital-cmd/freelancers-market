@@ -28,6 +28,7 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0005_auth_and_profiles.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0006_gig_marketplace.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0007_saved_gig_atomicity.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0008_taxonomy_seed.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0009_project_marketplace.sql
 
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f security_tests.sql
 

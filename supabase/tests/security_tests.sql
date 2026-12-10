@@ -177,7 +177,7 @@ set request.jwt.claim.sub = :'alice_id';
 set role authenticated;
 select tests.assert_rowcount(
   format('update public.proposals set status = %L where id = %L', 'accepted', :'prop1_id'),
-  1, 'H3: client can accept a proposal');
+  0, 'H3: client cannot accept via direct update (accept_proposal RPC only, 0009)');
 select tests.assert_query_count(
   'select count(*) from public.proposals',
   1, 'H3: client sees proposals on own project');
@@ -876,6 +876,156 @@ select tests.assert_query_count(
   10, 'P8: 10 skills seeded');
 select tests.assert_query_count(
   'select count(*) from public.skills where slug = ''react''', 1, 'P8: onboarding slug react exists');
+
+-- ═════════════════════════ P9: project marketplace RPCs (0009) ═════════════════════════
+
+select tests.assert_query_count(
+  'select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = ''public''
+       and p.proname in (''create_project'',''update_project'',''set_project_status'',
+                         ''submit_proposal'',''withdraw_proposal'',''accept_proposal'',
+                         ''reject_proposal'',''save_freelancer'')
+       and p.prosecdef
+       and p.proconfig = array[''search_path=""'']::text[]',
+  8, 'P9: all 8 project RPCs are SECURITY DEFINER with empty search_path');
+select tests.assert_query_count(
+  'select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = ''public''
+       and p.proname in (''create_project'',''update_project'',''set_project_status'',
+                         ''submit_proposal'',''withdraw_proposal'',''accept_proposal'',
+                         ''reject_proposal'',''save_freelancer'')
+       and has_function_privilege(''service_role'', p.oid::regprocedure, ''EXECUTE'')',
+  8, 'P9: service_role can execute all 8 project RPCs');
+select tests.assert_query_count(
+  'select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = ''public''
+       and p.proname in (''create_project'',''update_project'',''set_project_status'',
+                         ''submit_proposal'',''withdraw_proposal'',''accept_proposal'',
+                         ''reject_proposal'',''save_freelancer'')
+       and has_function_privilege(''authenticated'', p.oid::regprocedure, ''EXECUTE'')',
+  0, 'P9: authenticated lacks EXECUTE on all 8 project RPCs');
+select tests.assert_query_count(
+  'select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = ''public''
+       and p.proname in (''create_project'',''update_project'',''set_project_status'',
+                         ''submit_proposal'',''withdraw_proposal'',''accept_proposal'',
+                         ''reject_proposal'',''save_freelancer'')
+       and has_function_privilege(''anon'', p.oid::regprocedure, ''EXECUTE'')',
+  0, 'P9: anon lacks EXECUTE on all 8 project RPCs');
+
+set role authenticated;
+select tests.assert_error(
+  format('select public.submit_proposal(%L, %L, %L, 100, 5)',
+    :'bob_id', :'proj1_id', 'A cover letter that is long enough to pass the minimum length.', 100000),
+  'P9: authenticated cannot execute submit_proposal directly');
+select tests.assert_error(
+  format('select public.accept_proposal(%L, %L)', :'alice_id', :'prop1_id'),
+  'P9: authenticated cannot execute accept_proposal directly');
+reset role;
+
+-- service-role functional path (the API's route)
+reset role;
+select tests.assert_error(
+  format('select public.create_project(%L, %L)', :'bob_id',
+    '{"title": "Freelancer cannot post", "description": "A complete description of a project brief that is long enough for the check.", "budget_min_cents": 100000}'::jsonb),
+  'P9: freelancers cannot create projects');
+
+select public.create_project(:'alice_id',
+  '{"title": "Build a React dashboard MVP", "description": "A complete React dashboard implementation with authentication, charts and billing pages included.", "budget_min_cents": 100000, "budget_max_cents": 200000}'::jsonb);
+select tests.assert_rowcount(
+  format('select 1 from public.projects where client_id = %L and slug = ''build-a-react-dashboard-mvp''', :'alice_id'),
+  1, 'P9: create_project inserts with derived slug');
+
+select tests.assert_error(
+  format('select public.submit_proposal(%L, (select id from public.projects where slug = ''build-a-react-dashboard-mvp''), %L, 100000, 7)',
+    :'alice_id', 'A cover letter that is long enough to pass the fifty character minimum.'),
+  'P9: clients cannot propose on their own project');
+
+select public.submit_proposal(:'bob_id',
+  (select id from public.projects where slug = 'build-a-react-dashboard-mvp'),
+  'I have built several React dashboards and can deliver this one within ten days.', 150000, 10);
+select tests.assert_rowcount(
+  format('select 1 from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L and status = ''pending''', :'bob_id'),
+  1, 'P9: freelancer can submit a proposal on an open project');
+
+select tests.assert_error(
+  format('select public.submit_proposal(%L, (select id from public.projects where slug = ''build-a-react-dashboard-mvp''), %L, 120000, 7)',
+    :'bob_id', 'A second cover letter that is still long enough to pass the fifty character minimum.'),
+  'P9: duplicate proposals are rejected');
+
+select public.withdraw_proposal(:'bob_id',
+  (select id from public.proposals where project_id = (select id from public.projects where slug = 'build-a-react-dashboard-mvp') and freelancer_id = :'bob_id'));
+select tests.assert_rowcount(
+  format('select 1 from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L and status = ''withdrawn''', :'bob_id'),
+  1, 'P9: freelancer can withdraw a pending proposal');
+select public.submit_proposal(:'bob_id',
+  (select id from public.projects where slug = 'build-a-react-dashboard-mvp'),
+  'I have built several React dashboards and can deliver this one within ten days.', 150000, 10);
+select tests.assert_rowcount(
+  format('select 1 from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L and status = ''pending''', :'bob_id'),
+  1, 'P9: withdrawn proposals can be resubmitted');
+
+select tests.assert_error(
+  format('select public.accept_proposal(%L, (select id from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L))',
+    :'dave_id', :'bob_id'),
+  'P9: only the project owner can accept a proposal');
+
+select public.submit_proposal(:'carol_id',
+  (select id from public.projects where slug = 'build-a-react-dashboard-mvp'),
+  'Carol here: I design and build React dashboards and can start immediately.', 180000, 8);
+
+select public.accept_proposal(:'alice_id',
+  (select id from public.proposals where project_id = (select id from public.projects where slug = 'build-a-react-dashboard-mvp') and freelancer_id = :'bob_id'), null);
+select tests.assert_true(
+  exists (
+    select 1 from public.projects p
+    where p.slug = 'build-a-react-dashboard-mvp'
+      and p.status = 'in_progress'
+      and p.hired_freelancer_id = :'bob_id'
+      and p.hired_at is not null
+  ),
+  'P9: accept_proposal moves the project to in_progress and records the hire');
+select tests.assert_rowcount(
+  format('select 1 from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L and status = ''accepted''', :'bob_id'),
+  1, 'P9: accepted proposal is marked accepted');
+select tests.assert_rowcount(
+  format('select 1 from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L and status = ''rejected''', :'carol_id'),
+  1, 'P9: sibling proposals are rejected atomically');
+
+select tests.assert_error(
+  format('select public.withdraw_proposal(%L, (select id from public.proposals where project_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'') and freelancer_id = %L))',
+    :'bob_id', :'bob_id'),
+  'P9: accepted proposals cannot be withdrawn');
+select tests.assert_error(
+  format('select public.set_project_status(%L, (select id from public.projects where slug = ''build-a-react-dashboard-mvp''), ''open'')',
+    :'alice_id'),
+  'P9: in_progress projects cannot reopen');
+
+select public.create_project(:'alice_id',
+  '{"title": "Design a brand identity kit", "description": "A complete brand identity package with logo, palette, typography and usage guidelines document.", "budget_max_cents": 50000}'::jsonb);
+select tests.assert_query_count(
+  'select count(*) from public.search_projects(null, null, null, null, null, ''newest'', 1, 24) s
+     where s.o_id = (select id from public.projects where slug = ''design-a-brand-identity-kit'')',
+  1, 'P9: search_projects lists open projects');
+select tests.assert_query_count(
+  'select count(*) from public.search_projects(null, null, null, null, null, ''newest'', 1, 24) s
+     where s.o_id = (select id from public.projects where slug = ''build-a-react-dashboard-mvp'')',
+  0, 'P9: hired (in_progress) projects are not listed');
+
+select public.save_freelancer(:'alice_id', :'bob_id');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_freelancers where user_id = %L and freelancer_id = %L', :'alice_id', :'bob_id'),
+  1, 'P9: save_freelancer inserts a row for an active freelancer');
+select public.save_freelancer(:'alice_id', :'bob_id');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_freelancers where user_id = %L and freelancer_id = %L', :'alice_id', :'bob_id'),
+  1, 'P9: save_freelancer is idempotent');
+select tests.assert_error(
+  format('select public.save_freelancer(%L, %L)', :'alice_id', :'alice_id'),
+  'P9: users cannot save themselves');
+select tests.assert_error(
+  format('select public.save_freelancer(%L, %L)', :'alice_id', :'dave_id'),
+  'P9: only active freelancers can be saved');
 
 -- ═════════════════════════ report ═════════════════════════
 
