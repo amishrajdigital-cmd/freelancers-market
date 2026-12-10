@@ -330,6 +330,7 @@ export class FakeGigStore implements GigStore {
       id: gig.id,
       slug: gig.slug,
       title: gig.title,
+      status: gig.status,
       price_cents: gig.price_cents,
       delivery_days: gig.delivery_days,
       revisions: gig.revisions,

@@ -15,7 +15,7 @@ Next.js (apps/web)  ──HTTP──▶  Express API (apps/api)  ──service-r
   auditable place.
 - **RLS is defense-in-depth**, not the primary authorization layer — the Express API
   (JWT verification, DB-loaded roles/status, ownership checks, rate limits) is the
-  primary boundary for its write path; RLS is fully tested (119 assertions) so any
+  primary boundary for its write path; RLS is fully tested (130 assertions) so any
   direct-SDK path stays safe too. The API's service-role client bypasses RLS by design
   (BYPASSRLS); that path's compensating controls and the `search_gigs` boundary are
   documented in `docs/SECURITY.md` and ADR-009/ADR-010.

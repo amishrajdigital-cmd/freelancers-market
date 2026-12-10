@@ -5,6 +5,7 @@ import Link from 'next/link';
 export interface GigCardData {
   slug: string;
   title: string;
+  status?: string;
   price_cents: number;
   delivery_days: number;
   avg_rating: number | null;
@@ -17,24 +18,36 @@ export interface GigCardData {
   };
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  draft: 'Draft',
+  paused: 'Paused',
+  removed: 'Unavailable'
+};
+
 function formatInr(cents: number): string {
   return `₹${(cents / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 export function GigCard({ gig }: { gig: GigCardData }) {
   const name = gig.freelancer?.full_name ?? 'Freelancer';
-  return (
-    <Link
-      href={`/gigs/${gig.slug}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg"
-    >
+  const unavailable = gig.status !== undefined && gig.status !== 'active';
+  const statusLabel = gig.status ? STATUS_LABELS[gig.status] : undefined;
+  const body = (
+    <>
       <div className="flex h-36 items-center justify-center bg-gradient-to-br from-brand-50 to-violet-50 text-3xl font-semibold text-brand-300">
         {gig.title.slice(0, 2).toUpperCase()}
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <h3 className="line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-brand-700">
-          {gig.title}
-        </h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-brand-700">
+            {gig.title}
+          </h3>
+          {unavailable && statusLabel ? (
+            <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+              {statusLabel}
+            </span>
+          ) : null}
+        </div>
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-700">
             {name.slice(0, 1).toUpperCase()}
@@ -60,6 +73,26 @@ export function GigCard({ gig }: { gig: GigCardData }) {
           </span>
         </div>
       </div>
+    </>
+  );
+
+  if (unavailable) {
+    return (
+      <div
+        aria-disabled="true"
+        className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white opacity-70 shadow-card"
+      >
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      href={`/gigs/${gig.slug}`}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg"
+    >
+      {body}
     </Link>
   );
 }

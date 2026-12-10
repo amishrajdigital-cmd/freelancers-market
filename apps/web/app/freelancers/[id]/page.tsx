@@ -163,19 +163,13 @@ export default function FreelancerProfilePage({ params }: { params: Promise<{ id
 
       <section className="mt-6 rounded-2xl border border-brand-100 bg-brand-50 p-6 text-center">
         <h2 className="font-display text-base font-semibold text-brand-800">Want to work with {p.full_name?.split(' ')[0] ?? 'this freelancer'}?</h2>
-        <p className="mt-1 text-sm text-brand-700">Browse their services or post a project to invite proposals.</p>
+        <p className="mt-1 text-sm text-brand-700">Browse services offered by {p.full_name?.split(' ')[0] ?? 'this freelancer'}.</p>
         <div className="mt-4 flex flex-wrap justify-center gap-3">
           <Link
             href="/gigs"
             className="rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
           >
             Browse services
-          </Link>
-          <Link
-            href="/gigs"
-            className="rounded-lg border border-brand-200 px-5 py-2.5 text-sm font-semibold text-brand-700 transition hover:bg-white"
-          >
-            Explore projects
           </Link>
         </div>
       </section>

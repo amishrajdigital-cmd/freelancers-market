@@ -503,6 +503,38 @@ describe('gig endpoints', () => {
       const res = await request(app).post(`/api/v1/gigs/${gig.id}/save`);
       expect(res.status).toBe(401);
     });
+
+    it('excludes deleted gigs from the saved list and reports the exact total', async () => {
+      const kept = gigFixture({ id: 'g-kept', status: 'active' });
+      const deleted = gigFixture({ id: 'g-deleted', status: 'active' });
+      gigStore.gigs.set(kept.id, kept);
+      gigStore.gigs.set(deleted.id, deleted);
+      await request(app).post(`/api/v1/gigs/${kept.id}/save`).set('Authorization', `Bearer ${aliceToken}`);
+      await request(app).post(`/api/v1/gigs/${deleted.id}/save`).set('Authorization', `Bearer ${aliceToken}`);
+      gigStore.gigs.delete(deleted.id);
+
+      const res = await request(app)
+        .get('/api/v1/me/saved/gigs')
+        .set('Authorization', `Bearer ${aliceToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0].id).toBe('g-kept');
+    });
+
+    it('exposes the current status of a gig paused after it was saved', async () => {
+      const gig = gigFixture({ id: 'g-paused', status: 'active' });
+      gigStore.gigs.set(gig.id, gig);
+      await request(app).post(`/api/v1/gigs/${gig.id}/save`).set('Authorization', `Bearer ${aliceToken}`);
+      gigStore.gigs.set(gig.id, gigFixture({ id: 'g-paused', status: 'paused' }));
+
+      const res = await request(app)
+        .get('/api/v1/me/saved/gigs')
+        .set('Authorization', `Bearer ${aliceToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items[0].status).toBe('paused');
+    });
   });
 
   describe('taxonomy and discovery', () => {

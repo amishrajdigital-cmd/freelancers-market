@@ -33,6 +33,7 @@ export interface GigListItem {
   id: string;
   slug: string;
   title: string;
+  status: GigStatus;
   price_cents: number;
   delivery_days: number;
   revisions: number;
@@ -124,7 +125,7 @@ export interface GigStore {
 }
 
 const GIG_LIST_COLUMNS = `
-  id, slug, title, price_cents, delivery_days, revisions, cover_image_path,
+  id, slug, title, status, price_cents, delivery_days, revisions, cover_image_path,
   avg_rating, review_count, category_id, created_at,
   freelancer:profiles!gigs_freelancer_id_fkey (id, full_name, avatar_url, is_verified, headline, city, country)
 `;
@@ -379,13 +380,10 @@ export class SupabaseGigStore implements GigStore {
   }
 
   async saveGig(userId: string, gigId: string): Promise<void> {
-    const gig = await this.getGigById(gigId);
-    if (!gig || gig.status !== 'active') {
-      throw new ApiError(404, 'NOT_FOUND', 'Gig not found');
-    }
-    const { error } = await this.admin
-      .from('saved_gigs')
-      .upsert({ user_id: userId, gig_id: gigId }, { onConflict: 'user_id,gig_id' });
+    const { error } = await this.admin.rpc('save_gig', {
+      p_user_id: userId,
+      p_gig_id: gigId
+    });
     if (error) {
       throw mapGigRpcError(error);
     }
@@ -406,7 +404,7 @@ export class SupabaseGigStore implements GigStore {
     const from = (page - 1) * pageSize;
     const { data, error, count } = await this.admin
       .from('saved_gigs')
-      .select(`created_at, gig:gigs (${GIG_LIST_COLUMNS.trim()})`, { count: 'exact' })
+      .select(`created_at, gig:gigs!inner (${GIG_LIST_COLUMNS.trim()})`, { count: 'exact' })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .range(from, from + pageSize - 1);
@@ -500,6 +498,7 @@ function mapSearchRow(row: Record<string, unknown>): GigListItem {
     id: row.o_id as string,
     slug: row.o_slug as string,
     title: row.o_title as string,
+    status: 'active',
     price_cents: row.o_price_cents as number,
     delivery_days: row.o_delivery_days as number,
     revisions: row.o_revisions as number,
@@ -526,6 +525,7 @@ function mapEmbeddedRow(row: Record<string, unknown>): GigListItem {
     id: row.id as string,
     slug: row.slug as string,
     title: row.title as string,
+    status: (row.status as GigStatus) ?? 'active',
     price_cents: row.price_cents as number,
     delivery_days: row.delivery_days as number,
     revisions: row.revisions as number,

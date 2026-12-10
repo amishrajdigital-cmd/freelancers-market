@@ -4,7 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { formatPrice } from '@/components/gig-card';
-import { Alert, Button } from '@/components/ui';
+import { Alert } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 
 interface Package {
@@ -163,9 +163,9 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
                 </p>
               ) : user ? (
                 <div className="mt-5 space-y-2">
-                  <Button full disabled>
-                    Continue to order
-                  </Button>
+                  <p className="rounded-lg bg-brand-50 px-4 py-2.5 text-center text-xs font-medium text-brand-700">
+                    Ordering is coming soon — save this listing in the meantime.
+                  </p>
                   <button
                     type="button"
                     className="w-full rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-600 transition hover:border-brand-300 hover:text-brand-600"

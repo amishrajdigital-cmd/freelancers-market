@@ -1,7 +1,7 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**27 tables** after migration 0006 (17 in 0001, 8 in 0004, 1 each in 0005/0006). All
+**27 tables** after migration 0007 (17 in 0001, 8 in 0004, 1 each in 0005/0006, plus the `save_gig` privileged RPC in 0007 — no new tables). All
 tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 

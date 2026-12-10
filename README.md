@@ -10,7 +10,7 @@ architecture-ready for international expansion.
 
 Phases 0–4 implemented on the `vibe/*` PR stack (see
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
-(27 tables), hardened RLS with an executable 119-assertion security suite, backend
+(27 tables), hardened RLS with an executable 130-assertion security suite, backend
 foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
 profile APIs, and the marketplace (gig CRUD via privileged RPCs, full-text search with
 filters/sorts/pagination, saved gigs, freelancer discovery) with its UI. Orders,

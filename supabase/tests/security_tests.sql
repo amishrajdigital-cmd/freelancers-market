@@ -811,6 +811,60 @@ select tests.assert_true(
     ),
   'P4: search_gigs partial last page returns only the remaining rows');
 
+-- ═════════════════════════ P7: atomic saved-gig RPC (save_gig) ═════════════════════════
+
+select tests.assert_true(
+  (select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'save_gig'),
+  'P7: save_gig is SECURITY DEFINER');
+select tests.assert_true(
+  (select p.proconfig = array['search_path=""']::text[]
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'save_gig'),
+  'P7: save_gig sets an empty search_path');
+select tests.assert_true(
+  has_function_privilege('service_role', 'public.save_gig(uuid, uuid)', 'EXECUTE'),
+  'P7: service_role can execute save_gig');
+select tests.assert_true(
+  not has_function_privilege('authenticated', 'public.save_gig(uuid, uuid)', 'EXECUTE'),
+  'P7: authenticated lacks EXECUTE on save_gig');
+select tests.assert_true(
+  not has_function_privilege('anon', 'public.save_gig(uuid, uuid)', 'EXECUTE'),
+  'P7: anon lacks EXECUTE on save_gig');
+
+set role authenticated;
+select tests.assert_error(
+  format('select public.save_gig(%L, %L)', :'alice_id', :'gig1_id'),
+  'P7: authenticated cannot execute save_gig directly');
+reset role;
+
+delete from public.saved_gigs where user_id = :'alice_id';
+select public.save_gig(:'alice_id', :'gig1_id');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_gigs where user_id = %L and gig_id = %L',
+    :'alice_id', :'gig1_id'),
+  1, 'P7: save_gig inserts a row for an active gig');
+select public.save_gig(:'alice_id', :'gig1_id');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_gigs where user_id = %L and gig_id = %L',
+    :'alice_id', :'gig1_id'),
+  1, 'P7: save_gig is idempotent (no duplicate row)');
+select tests.assert_error(
+  format('select public.save_gig(%L, %L)', :'alice_id', :'gig2_id'),
+  'P7: save_gig rejects a gig that is not active');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_gigs where user_id = %L and gig_id = %L',
+    :'alice_id', :'gig2_id'),
+  0, 'P7: rejected save inserts nothing');
+
+update public.gigs set status = 'paused' where id = :'gig1_id';
+select public.save_gig(:'alice_id', :'gig1_id');
+select tests.assert_rowcount(
+  format('select 1 from public.saved_gigs where user_id = %L and gig_id = %L',
+    :'alice_id', :'gig1_id'),
+  1, 'P7: re-saving an already-saved paused gig stays idempotent');
+update public.gigs set status = 'active' where id = :'gig1_id';
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

@@ -91,3 +91,102 @@ describe('SupabaseGigStore.listGigs pagination', () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+interface FromCall {
+  op: string;
+  value: string;
+}
+
+interface SavedListResult {
+  data: unknown;
+  error: { message: string } | null;
+  count: number | null;
+}
+
+function fakeSavedListAdmin(result: SavedListResult) {
+  const calls: FromCall[] = [];
+  const builder: Record<string, unknown> = {
+    select(selection: string) {
+      calls.push({ op: 'select', value: selection });
+      return builder;
+    },
+    eq(column: string) {
+      calls.push({ op: 'eq', value: column });
+      return builder;
+    },
+    order(column: string) {
+      calls.push({ op: 'order', value: column });
+      return builder;
+    },
+    range(from: number) {
+      calls.push({ op: 'range', value: String(from) });
+      return builder;
+    },
+    then(
+      resolve: (value: SavedListResult) => unknown,
+      reject?: (reason: unknown) => unknown
+    ) {
+      return Promise.resolve(result).then(resolve, reject);
+    }
+  };
+  return {
+    calls,
+    admin: {
+      from(table: string) {
+        calls.push({ op: 'from', value: table });
+        return builder;
+      }
+    }
+  };
+}
+
+describe('SupabaseGigStore.saveGig', () => {
+  it('calls the save_gig RPC with the API-verified user and gig ids', async () => {
+    const { admin, calls } = fakeAdmin([{ data: null, error: null }]);
+    const store = new SupabaseGigStore(admin as never);
+    await expect(store.saveGig('u1', 'g1')).resolves.toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.fn).toBe('save_gig');
+    expect(calls[0]?.args).toEqual({ p_user_id: 'u1', p_gig_id: 'g1' });
+  });
+
+  it('maps save_gig GIG_NOT_FOUND to HTTP 404', async () => {
+    const { admin } = fakeAdmin([
+      { data: null, error: { message: 'GIG_NOT_FOUND: gig does not exist or is not active' } }
+    ]);
+    const store = new SupabaseGigStore(admin as never);
+    await expect(store.saveGig('u1', 'g1')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('SupabaseGigStore.listSavedGigs', () => {
+  it('uses an inner join so deleted gigs are excluded from rows and totals', async () => {
+    const { admin, calls } = fakeSavedListAdmin({ data: [], error: null, count: 0 });
+    const store = new SupabaseGigStore(admin as never);
+    const result = await store.listSavedGigs('u1', 1, 24);
+    expect(result.total).toBe(0);
+    expect(result.items).toEqual([]);
+    const fromCall = calls.find((call) => call.op === 'from');
+    expect(fromCall?.value).toBe('saved_gigs');
+    const selectCall = calls.find((call) => call.op === 'select');
+    expect(selectCall?.value).toContain('gigs!inner');
+  });
+
+  it('selects the gig status so the UI can mark unavailable listings', async () => {
+    const { admin, calls } = fakeSavedListAdmin({ data: [], error: null, count: 0 });
+    const store = new SupabaseGigStore(admin as never);
+    await store.listSavedGigs('u1', 1, 24);
+    const selectCall = calls.find((call) => call.op === 'select');
+    expect(selectCall?.value).toContain('status');
+  });
+
+  it('maps store errors to the shared gig error mapping', async () => {
+    const { admin } = fakeSavedListAdmin({
+      data: null,
+      error: { message: 'connection failure' },
+      count: null
+    });
+    const store = new SupabaseGigStore(admin as never);
+    await expect(store.listSavedGigs('u1', 1, 24)).rejects.toMatchObject({ statusCode: 500 });
+  });
+});
