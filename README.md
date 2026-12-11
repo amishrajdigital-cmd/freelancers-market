@@ -1,9 +1,22 @@
 # Freelancers Market
 
-A production-grade freelance marketplace: clients post briefs, freelancers sell services,
-orders move through a secure escrow-style lifecycle.
+A professional freelance marketplace: clients discover freelancers, publish projects,
+receive proposals, hire, manage orders, communicate, pay and review. India-first,
+architecture-ready for international expansion.
 
-**Stack:** Next.js + TypeScript + Tailwind (`apps/web`) · Node.js + Express + TypeScript (`apps/api`) · Supabase (Postgres + Auth + Storage, `supabase/`)
+**Stack:** Next.js 14 + TypeScript + Tailwind (`apps/web`) · Node.js 22 + Express + TypeScript (`apps/api`) · Supabase (Postgres + RLS + Auth + Storage, `supabase/`)
+
+## Status
+
+Phases 0–4 implemented on the `vibe/*` PR stack (see
+[`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
+(27 tables), hardened RLS with an executable 158-assertion security suite, backend
+foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
+profile APIs, and the marketplace (gig CRUD via privileged RPCs, full-text search with
+filters/sorts/pagination, saved gigs, freelancer discovery) with its UI. Orders,
+messaging, reviews and payments are phase-gated. Live Supabase behavior is unverified
+until project credentials exist; features are claimed complete only when implemented
+**and** tested.
 
 ## Getting started
 
@@ -17,9 +30,8 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-cd supabase
-supabase db push        # apply migrations (0001 schema, 0002 RLS)
-supabase db reset       # rebuild + seed locally
+supabase db push                       # apply migrations 0001-0009
+supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 
 ## Scripts (root)
@@ -65,11 +77,16 @@ variables or server required. The product application itself is the Next.js app 
 
 ## Documentation
 
-- [`docs/AUDIT_AND_BLUEPRINT.md`](docs/AUDIT_AND_BLUEPRINT.md) — architecture, schema, roadmap
-- [`docs/TECHNICAL_RISKS.md`](docs/TECHNICAL_RISKS.md) — risk register and mitigations
-- [`docs/api.md`](docs/api.md) — endpoint reference (grows per phase)
-
-## Status
-
-Phase 0 — foundation. See the roadmap in `docs/AUDIT_AND_BLUEPRINT.md` for what is
-implemented vs planned. Features are claimed complete only when implemented **and** tested.
+| Doc | Contents |
+|---|---|
+| [Product requirements](docs/PRODUCT_REQUIREMENTS.md) | Modules and per-module status |
+| [Architecture](docs/ARCHITECTURE.md) | System shape, components, decisions |
+| [Database schema](docs/DATABASE_SCHEMA.md) | 28 tables, RPC contracts, indexes, enums, triggers |
+| [API documentation](docs/API_DOCUMENTATION.md) | Endpoints (implemented + phase plan) |
+| [Security](docs/SECURITY.md) | Measures in place, planned controls, threat model |
+| [Technical risks](docs/TECHNICAL_RISKS.md) | Risk register + full RLS policy matrix |
+| [Decision log](docs/DECISION_LOG.md) | ADRs with rationale |
+| [Testing](docs/TESTING.md) | Suites, rules, gaps |
+| [Deployment](docs/DEPLOYMENT.md) | Environments, env vars, migration rules |
+| [Roadmap](docs/ROADMAP.md) | Phase statuses with classification |
+| [Blueprint](docs/AUDIT_AND_BLUEPRINT.md) | Original audit + architecture blueprint |

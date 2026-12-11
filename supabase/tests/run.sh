@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs the RLS/privilege security test suite against a throwaway local
+# PostgreSQL database (vanilla Postgres + the Supabase emulation in setup.sql).
+# Usage: supabase/tests/run.sh   (env: TEST_DB_NAME, TEST_DB_USER)
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+DB_NAME="${TEST_DB_NAME:-fm_security_test}"
+DB_USER="${TEST_DB_USER:-postgres}"
+
+PSQL="psql -v ON_ERROR_STOP=1 -q"
+
+cleanup() {
+  $PSQL -U "$DB_USER" -d postgres -c "drop database if exists \"$DB_NAME\";" >/dev/null
+}
+trap cleanup EXIT
+
+cleanup
+$PSQL -U "$DB_USER" -d postgres -c "create database \"$DB_NAME\";" >/dev/null
+
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f setup.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0001_core_schema.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0002_rls_policies.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0003_security_hardening.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0004_schema_completion.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0005_auth_and_profiles.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0006_gig_marketplace.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0007_saved_gig_atomicity.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0008_taxonomy_seed.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0009_project_marketplace.sql
+
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f security_tests.sql
+
+# ───────────────────────── P7 concurrency check ─────────────────────────
+# A save_gig call blocked behind an in-flight gig status change (FOR UPDATE
+# holder) must re-check the committed status and refuse to save a gig that
+# became inactive. Proves the FOR SHARE serialization in save_gig().
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "delete from public.saved_gigs where user_id = '11111111-1111-1111-1111-111111111111';"
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "begin;
+   select status from public.gigs where id = 'aaaaaaaa-0000-0000-0000-000000000001' for update;
+   select pg_sleep(2);
+   update public.gigs set status = 'paused' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+   commit;" >/dev/null 2>&1 &
+HOLDER_PID=$!
+sleep 0.5
+if $PSQL -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -c \
+  "select public.save_gig('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001');" >/dev/null 2>&1; then
+  echo "FAIL: save_gig succeeded while the gig was concurrently paused"
+  exit 1
+fi
+wait "$HOLDER_PID"
+SAVED_COUNT=$($PSQL -U "$DB_USER" -d "$DB_NAME" -Atc \
+  "select count(*) from public.saved_gigs where user_id = '11111111-1111-1111-1111-111111111111' and gig_id = 'aaaaaaaa-0000-0000-0000-000000000001';")
+if [ "$SAVED_COUNT" != "0" ]; then
+  echo "FAIL: save_gig inserted a row for a gig paused by a concurrent transaction"
+  exit 1
+fi
+echo "P7 concurrency: save_gig blocked behind a concurrent pause did not save the gig"

@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
-    reporters: 'default'
+    reporters: 'default',
+    env: {
+      LOG_LEVEL: 'silent',
+      NODE_ENV: 'test'
+    }
   }
 });

@@ -3,6 +3,9 @@ import { z } from 'zod';
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
   CORS_ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:3000')
@@ -34,14 +37,6 @@ function loadEnv() {
   return { ...base, ...supabase };
 }
 
-export type Env = z.infer<typeof baseSchema> & Partial<z.infer<typeof supabaseSchema>> & {
-  SUPABASE_SERVICE_ROLE_KEY?: string;
-};
+export type Env = z.infer<typeof baseSchema> & Partial<z.infer<typeof supabaseSchema>>;
 
 export const env: Env = loadEnv();
-
-export function assertProductionEnv(): void {
-  if (env.NODE_ENV === 'production' && !env.SUPABASE_SERVICE_ROLE_KEY) {
-    throw new Error('SUPABASE_SERVICE_ROLE_KEY is required in production');
-  }
-}

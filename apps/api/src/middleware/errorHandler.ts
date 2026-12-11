@@ -1,14 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-
-export interface HttpError extends Error {
-  statusCode?: number;
-  code?: string;
-}
+import { ApiError } from '../lib/errors';
+import { logger } from '../lib/logger';
 
 export function errorHandler(
-  err: HttpError,
-  _req: Request,
+  err: unknown,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
@@ -26,14 +23,26 @@ export function errorHandler(
     return;
   }
 
-  const statusCode = err.statusCode ?? 500;
-  const isDev = process.env.NODE_ENV !== 'production';
+  if (err instanceof ApiError) {
+    res.status(err.statusCode).json({
+      error: { code: err.code, message: err.message }
+    });
+    return;
+  }
 
-  res.status(statusCode).json({
+  logger.error(
+    {
+      req: { id: req.requestId, method: req.method, path: req.originalUrl },
+      err: err instanceof Error ? { message: err.message, stack: err.stack } : String(err)
+    },
+    'unhandled error'
+  );
+
+  const isDev = process.env.NODE_ENV !== 'production';
+  res.status(500).json({
     error: {
-      code: err.code ?? (statusCode === 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR'),
-      message: statusCode === 500 && !isDev ? 'Internal server error' : err.message,
-      ...(statusCode === 500 && isDev && err.stack ? { stack: err.stack } : {})
+      code: 'INTERNAL_ERROR',
+      message: isDev && err instanceof Error ? err.message : 'Internal server error'
     }
   });
 }

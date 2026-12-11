@@ -6,6 +6,35 @@ on:
   pull_request:
 
 jobs:
+  db-security:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run RLS/security suite
+        working-directory: supabase/tests
+        run: TEST_DB_USER=postgres PGPASSWORD=postgres bash run.sh
+        env:
+          PGPASSWORD: postgres
+          # the postgres:17 service container is reachable over TCP only;
+          # without this psql defaults to a unix socket that does not exist on runners
+          PGHOST: localhost
+
   ci:
     runs-on: ubuntu-latest
     steps:
@@ -25,8 +54,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test (API)
-        run: npm run test --workspace @fm/api
+      - name: Test (API + web)
+        run: npm run test
 
       - name: Build
         run: npm run build
