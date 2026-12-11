@@ -1,0 +1,25 @@
+{
+  "name": "freelancers-market",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Freelance marketplace — Next.js web app, Express API, Supabase backend",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:api": "npm run dev --workspace @fm/api",
+    "dev:web": "npm run dev --workspace @fm/web"
+  },
+  "devDependencies": {
+    "eslint": "^9.18.0",
+    "typescript-eslint": "^8.20.0",
+    "prettier": "^3.4.2"
+  }
+}
