@@ -42,15 +42,19 @@ const MISSING_LABELS: Record<string, string> = {
 
 const LINKS: Record<'client' | 'freelancer', { href: string; label: string; description: string }[]> = {
   client: [
+    { href: '/projects/new', label: 'Post a project', description: 'Describe the work and receive proposals' },
+    { href: '/dashboard/projects', label: 'My projects', description: 'Track proposals and hire freelancers' },
     { href: '/settings/profile', label: 'Profile settings', description: 'Company details, location and website' },
     { href: '/gigs', label: 'Explore services', description: 'Find freelancers for your next project' },
-    { href: '/saved', label: 'Saved services', description: 'Listings you bookmarked while browsing' },
+    { href: '/saved', label: 'Saved items', description: 'Services and freelancers you bookmarked' },
     { href: '/onboarding', label: 'Complete onboarding', description: 'Finish your client profile' }
   ],
   freelancer: [
+    { href: '/projects', label: 'Find projects', description: 'Browse open briefs and submit proposals' },
+    { href: '/dashboard/proposals', label: 'My proposals', description: 'Track your bids and withdraw pending ones' },
     { href: '/dashboard/gigs', label: 'My services', description: 'Create, publish and manage your listings' },
     { href: '/settings/profile', label: 'Profile settings', description: 'Skills, rates, education, portfolio' },
-    { href: '/gigs', label: 'Explore services', description: 'See how other freelancers position their work' },
+    { href: '/saved', label: 'Saved items', description: 'Services and freelancers you bookmarked' },
     { href: '/onboarding', label: 'Complete onboarding', description: 'Finish your freelancer profile' }
   ]
 };
