@@ -1,7 +1,7 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006, `project_skills` in 0009, plus privileged RPCs in 0007 and 0009). All
+**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006, `project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migration 0010 adds no tables — it adds the orders/messaging API surface (privileged RPCs below). All
 tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
@@ -71,6 +71,25 @@ case.
 Error mapping lives in `apps/api/src/services/gigs.ts` (`mapGigRpcError`): 404
 `GIG_NOT_FOUND`, 403 `FORBIDDEN`, 409 `CONCURRENT_UPDATE`, 422 `NO_PACKAGES` /
 `INVALID_TRANSITION` / `VALIDATION`.
+
+## Privileged RPCs (migration 0010 — orders & messaging)
+
+Same hardening pattern as 0006–0009 (`SECURITY DEFINER`, `search_path = ''`,
+`EXECUTE` granted to `service_role` only). Ownership and state are validated inside
+each function; order transitions take a row lock plus optimistic concurrency.
+
+| RPC | Purpose | Guarantees |
+|---|---|---|
+| `create_order(p_client, p_gig_id, p_package_id)` | Order placement from an active gig package | Amount derived server-side from the package price (never client-supplied); `platform_fee_cents = 0` until Phase 8; client must be active and not the gig owner; gig must be `active`; notifies the freelancer |
+| `transition_order(p_actor, p_order_id, p_action, p_expected_updated_at)` | The only writer of order status | Row-locked with optimistic locking (`CONCURRENT_UPDATE`); actor-restricted (`start`/`accept` → client, `deliver` → freelancer, `cancel`/`dispute` → either); writes the matching timestamp; invalid transitions raise `INVALID_TRANSITION`; notifies the counterparty |
+| `add_deliverable(p_freelancer, p_order_id, p_file_path, p_note)` | Deliverable on an in-progress/delivered order | Freelancer-owned orders only; row lock; notifies the client |
+| `start_conversation(p_user, p_other)` | Get-or-create a two-person conversation | Idempotent (returns `created: false` on reuse); rejects self-conversations; other user must exist and be active |
+| `send_message(p_sender, p_conversation_id, p_body)` | Participant-checked message send | Updates `conversations.last_message_at`; notifies the other participant |
+
+Non-participants receive `ORDER_NOT_FOUND` / `CONVERSATION_NOT_FOUND` (existence is
+not leaked). Error mapping lives in `apps/api/src/services/orders.ts`
+(`mapOrderRpcError`) and `apps/api/src/services/messaging.ts`
+(`mapMessagingRpcError`).
 
 ## Indexes added in 0006
 

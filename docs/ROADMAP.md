@@ -1,9 +1,9 @@
 # Roadmap & Status
 
 Phases with completion classification. Nothing is marked done unless implemented **and**
-tested. Current state reflects PRs #1–#6 — **all open as drafts, none merged**; `main`
-receives changes only via approved merges. The PR stack is sequential:
-#1→main, #2→#1's branch, … #6→#5's branch, so merges must proceed in order.
+tested. PRs #1–#9 are merged into `main`; `main` receives changes only via approved
+merges. The PR stack was sequential (#1→main, #2→#1's branch, …); later phases
+(#7–#9) merged out of sequence per their scope.
 
 | PR | Phase | Status |
 |---|---|---|
@@ -21,8 +21,8 @@ receives changes only via approved merges. The PR stack is sequential:
 | 2 — DB & backend foundation | Schema completion (+8 tables → 25 at delivery; 27 today after migrations 0001–0008), profile enrichment, financial/moderation tables, logging, auth middleware, rate limits, `/me`, decision log, doc set (PR #4) | ✅ Completed and tested |
 | 3 — Auth & profiles | Auth endpoints (register/login/refresh/logout/forgot/reset), account status, profile CRUD + completion, education/portfolio/skills APIs, full auth + onboarding + dashboard + settings UI (PR #5) | ✅ Completed and tested at API level; **live behavior unverified** until Supabase credentials exist — frontend flows are wired but unexercised end-to-end |
 | 4 — Marketplace | Gig CRUD via 4 privileged RPCs (atomic packages, basic-tier-for-active invariant, optimistic locking), `search_gigs` (FTS + filters + 4 sorts + offset pagination), saved gigs, freelancer discovery; explore/detail/manage/create/edit/saved UI (PR #6). Saved freelancers delivered in Phase 5 (API + UI) | ✅ Completed and tested at DB + API level (158/158 DB assertions incl. sort-order, pagination, plan-shape and atomic-save concurrency suites; 142/142 API tests incl. the Phase 5 projects/proposals suite; EXPLAIN evidence on 1,121 seeded gigs); **live behavior unverified** until Supabase credentials exist |
-| 5 — Projects & proposals | Briefs, proposals, hiring flow | 🚧 In progress — migration 0009 (8 privileged RPCs, `search_projects`, hiring handoff, saved-freelancer RPC) + DB suite done; API layer done (16 routes, projects/proposals/saved freelancers; 142 API tests); UI done (`/projects`, `/projects/new`, `/projects/[slug]`, `/dashboard/projects`, `/dashboard/proposals`, saved-freelancers tab, profile save button). Remaining: docs polish, live-Supabase verification |
-| 6 — Orders & messaging | Order lifecycle with locking, deliverables, conversations, notifications | ⏳ Not started (schema ready) |
+| 5 — Projects & proposals | Briefs, proposals, hiring flow | ✅ Completed and tested at DB + API level (migration 0009's 8 privileged RPCs + `search_projects`, 16 API routes, 142 API tests at delivery, full UI). **Live behavior unverified** until Supabase credentials exist |
+| 6 — Orders & messaging | Order lifecycle with locking, deliverables, conversations, notifications | ✅ Completed and tested at API level (migration 0010: 5 privileged RPCs with row locks + optimistic concurrency and counterparty notifications; 5 API routes groups; 185/185 API tests including the 43 new order/messaging tests; UI: order list + detail with lifecycle actions + deliverables, conversations, notifications, gig ordering flow). **Live behavior unverified** until Supabase credentials exist; DB security suite not yet extended for 0010 (needs local Postgres) |
 | 7 — Reviews & trust | Ratings, reports, disputes, moderation | ⏳ Not started (schema + policies ready) |
 | 8 — Payments | Razorpay integration (test mode → live), webhooks, refunds, payouts | ⛔ Blocked by external dependency: Razorpay account + Route eligibility verification |
 | 9 — Admin & analytics | Admin dashboard, audit logs, metrics | ⏳ Not started |

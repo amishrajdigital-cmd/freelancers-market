@@ -101,6 +101,32 @@ ownership is re-validated inside the transaction; the API never trusts client-si
 | `POST /gigs/:id/save` / `DELETE /gigs/:id/save` | any active user | Save/unsave favourite; active gigs only; duplicate save is idempotent |
 | `GET /me/saved/gigs` | any active user | Saved listings, newest first, paginated |
 
+## Orders — lifecycle & deliverables (Phase 6)
+
+Order writes go through privileged RPCs (migration 0010); non-participants always
+receive 404. Order status transitions: `pending → in_progress → delivered →
+completed`, with `cancelled` (before delivery) and `disputed` (from
+in-progress/delivered) as exits.
+
+| Endpoint | Actor | Behavior |
+|---|---|---|
+| `POST /orders` | client | Body `{ gig_id, package_id }`; amount derived server-side from the package price; gig must be active; freelancer cannot order |
+| `GET /me/orders?role=client\|freelancer&status=&page=&page_size=` | any active user | Own orders as client or freelancer, newest first, with gig + counterparty card fields |
+| `GET /orders/:id` | participant | Full order + gig + deliverables |
+| `POST /orders/:id/transition` | participant | Body `{ action, expected_updated_at? }` with `action ∈ start\|deliver\|accept\|cancel\|dispute`; optimistic locking → 409 `CONCURRENT_UPDATE`; invalid transition → 422 `INVALID_TRANSITION` |
+| `POST /orders/:id/deliverables` | freelancer (owner) | Body `{ file_path, note? }`; only on in-progress/delivered orders |
+
+## Messaging & notifications (Phase 6)
+
+| Endpoint | Actor | Behavior |
+|---|---|---|
+| `POST /conversations` | any active user | Body `{ other_user_id }`; get-or-create; 201 when created, 200 when reused |
+| `GET /me/conversations` | any active user | Own conversations with the other participant, most recent first |
+| `GET /conversations/:id/messages?page=&page_size=` | participant | Messages oldest-first; 404 for non-participants |
+| `POST /conversations/:id/messages` | participant | Body `{ body }` (1–5000 chars); updates `last_message_at`; notifies the other participant |
+| `GET /me/notifications?page=&page_size=` | any active user | Own notifications, newest first |
+| `POST /me/notifications/read` | any active user | Body `{ ids? }`; marks all unread (or the given ids, max 100) read; returns `{ updated }` |
+
 ## Cross-cutting behavior
 
 - Rate limiting: general budget per IP on `/api/v1` (draft-7 `RateLimit` headers);
@@ -114,8 +140,8 @@ ownership is re-validated inside the transaction; the API never trusts client-si
 |---|---|
 | 3 | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET/PUT /me/profile`, `POST /me/avatar`, `DELETE /me` (deactivate) — **implemented, see PR #5; section above pending its own doc pass** |
 | 4 | ✅ Delivered — see "Marketplace — gigs" above |
-| 5 | projects CRUD, `GET /projects`, proposals submit/withdraw/accept/reject; saved freelancers (`POST/DELETE /freelancers/:id/save`, `GET /me/saved/freelancers` — table + RLS exist from Phase 0, endpoints/UI intentionally deferred) |
-| 6 | orders lifecycle transitions, deliverables, conversations, messages, notifications |
+| 5 | ✅ Delivered — projects CRUD, proposals, saved freelancers (implemented in PR #7) |
+| 6 | ✅ Delivered — see "Orders" and "Messaging & notifications" above |
 | 7 | reviews, reports, disputes + evidence |
 | 8 | Razorpay order create, webhook (HMAC-verified, idempotent), refunds, payouts |
 | 9 | admin: users, moderation queues, disputes, analytics, audit logs |

@@ -29,6 +29,17 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0006_gig_marketplace.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0007_saved_gig_atomicity.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0008_taxonomy_seed.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0009_project_marketplace.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0010_orders_messaging.sql
+
+# ───────────────────────── 0010 EXECUTE-grant check ─────────────────────────
+# The orders/messaging RPCs must not be callable by anon/authenticated; only
+# service_role holds EXECUTE (migration 0010 contract).
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -t -A -c \
+  "select has_function_privilege('anon', 'public.create_order(uuid,uuid,uuid)', 'execute') \
+    or has_function_privilege('authenticated', 'public.transition_order(uuid,uuid,text,timestamptz)', 'execute') \
+    or has_function_privilege('authenticated', 'public.send_message(uuid,uuid,text)', 'execute');" \
+  | grep -qx f || { echo 'FAIL: 0010 RPCs must not be executable by anon/authenticated' >&2; exit 1; }
+echo 'P10: 0010 EXECUTE grants restricted to service_role — ok'
 
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f security_tests.sql
 
