@@ -26,6 +26,26 @@ import type {
   GigStatusInput,
   UpdateGigInput
 } from '../src/validation/gigs';
+import type {
+  OwnProposalListItem,
+  ProjectCreateResult,
+  ProjectDetailResult,
+  ProjectListItem,
+  ProjectRecord,
+  ProjectStore,
+  ProposalActionResult,
+  ProposalCreateResult,
+  ProposalListItem,
+  ProposalRecord,
+  SavedFreelancerItem
+} from '../src/services/projects';
+import type {
+  CreateProjectInput,
+  ProjectListQuery,
+  ProjectStatusInput,
+  SubmitProposalInput,
+  UpdateProjectInput
+} from '../src/validation/projects';
 import type { AuthUser, ProfileContext, UserRole } from '../src/middleware/auth';
 import { ApiError } from '../src/lib/errors';
 
@@ -561,6 +581,462 @@ export class FakeGigStore implements GigStore {
       total: items.length,
       page: query.page,
       page_size: query.page_size
+    };
+  }
+}
+
+export const CAROL_ID = '33333333-3333-3333-3333-333333333333';
+
+export interface FakeProject extends Record<string, unknown> {
+  id: string;
+  client_id: string;
+  category_id: string | null;
+  title: string;
+  slug: string;
+  description: string;
+  budget_min_cents: number | null;
+  budget_max_cents: number | null;
+  deadline: string | null;
+  status: 'open' | 'in_progress' | 'closed' | 'cancelled';
+  hired_freelancer_id: string | null;
+  hired_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function projectFixture(overrides: Partial<FakeProject> = {}): FakeProject {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    client_id: ALICE_ID,
+    category_id: null,
+    title: 'Build a marketplace dashboard',
+    slug: `project-${crypto.randomUUID().slice(0, 8)}`,
+    description:
+      'A complete description of the dashboard project with all of the requirements spelled out.',
+    budget_min_cents: 100000,
+    budget_max_cents: 300000,
+    deadline: '2026-06-30',
+    status: 'open',
+    hired_freelancer_id: null,
+    hired_at: null,
+    created_at: now,
+    updated_at: now,
+    ...overrides
+  };
+}
+
+export interface FakeProposal extends Record<string, unknown> {
+  id: string;
+  project_id: string;
+  freelancer_id: string;
+  cover_letter: string;
+  bid_cents: number;
+  delivery_days: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'withdrawn';
+  created_at: string;
+  updated_at: string;
+}
+
+export function proposalFixture(overrides: Partial<FakeProposal> = {}): FakeProposal {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    project_id: crypto.randomUUID(),
+    freelancer_id: BOB_ID,
+    cover_letter:
+      'A cover letter long enough to satisfy the minimum length validation for proposals.',
+    bid_cents: 150000,
+    delivery_days: 10,
+    status: 'pending',
+    created_at: now,
+    updated_at: now,
+    ...overrides
+  };
+}
+
+export class FakeProjectStore implements ProjectStore {
+  readonly projects = new Map<string, FakeProject>();
+  readonly proposals = new Map<string, FakeProposal>();
+  readonly savedFreelancers = new Map<string, Set<string>>();
+  readonly calls: Array<{ method: string; args: unknown }> = [];
+
+  private record(method: string, args: unknown): void {
+    this.calls.push({ method, args });
+  }
+
+  private toListItem(project: FakeProject): ProjectListItem {
+    return {
+      id: project.id,
+      slug: project.slug,
+      title: project.title,
+      description: project.description,
+      budget_min_cents: project.budget_min_cents,
+      budget_max_cents: project.budget_max_cents,
+      deadline: project.deadline,
+      created_at: project.created_at,
+      client: {
+        id: project.client_id,
+        full_name: 'Alice Client',
+        is_verified: false
+      },
+      skills: []
+    };
+  }
+
+  private toProposalListItem(proposal: FakeProposal): ProposalListItem {
+    return {
+      ...proposal,
+      freelancer: {
+        id: proposal.freelancer_id,
+        full_name: proposal.freelancer_id === BOB_ID ? 'Bob Freelancer' : 'Carol Freelancer',
+        avatar_url: null,
+        headline: 'Full-stack developer',
+        country: null,
+        is_verified: false
+      }
+    };
+  }
+
+  private toOwnProposalListItem(proposal: FakeProposal): OwnProposalListItem {
+    const project = this.projects.get(proposal.project_id);
+    return {
+      ...proposal,
+      project: {
+        id: proposal.project_id,
+        slug: project?.slug ?? '',
+        title: project?.title ?? '',
+        status: project?.status ?? 'open'
+      }
+    };
+  }
+
+  async listProjects(query: ProjectListQuery): Promise<Paginated<ProjectListItem>> {
+    this.record('listProjects', query);
+    const matches = [...this.projects.values()].filter((project) => {
+      if (project.status !== 'open') return false;
+      if (query.q) {
+        const haystack = `${project.title} ${project.description}`.toLowerCase();
+        if (!query.q.toLowerCase().split(/\s+/).every((word) => haystack.includes(word))) return false;
+      }
+      if (query.category && project.category_id !== query.category) return false;
+      if (query.min_budget !== undefined && (project.budget_max_cents ?? 0) < query.min_budget) return false;
+      if (query.max_budget !== undefined && (project.budget_min_cents ?? 0) > query.max_budget) return false;
+      return true;
+    });
+    matches.sort(
+      (a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)
+    );
+    const from = (query.page - 1) * query.page_size;
+    return {
+      items: matches.slice(from, from + query.page_size).map((project) => this.toListItem(project)),
+      total: matches.length,
+      page: query.page,
+      page_size: query.page_size
+    };
+  }
+
+  private toDetail(project: FakeProject): ProjectDetailResult {
+    return { project: { ...project }, category: null, skills: [] };
+  }
+
+  async getProjectBySlug(slug: string): Promise<ProjectDetailResult | null> {
+    this.record('getProjectBySlug', slug);
+    for (const project of this.projects.values()) {
+      if (project.slug === slug) {
+        return this.toDetail(project);
+      }
+    }
+    return null;
+  }
+
+  async getProjectById(id: string): Promise<ProjectDetailResult | null> {
+    this.record('getProjectById', id);
+    const project = this.projects.get(id);
+    return project ? this.toDetail(project) : null;
+  }
+
+  async getOwnProject(clientId: string, projectId: string): Promise<ProjectDetailResult | null> {
+    this.record('getOwnProject', { clientId, projectId });
+    const project = this.projects.get(projectId);
+    if (!project || project.client_id !== clientId) {
+      return null;
+    }
+    return this.toDetail(project);
+  }
+
+  async listOwnProjects(
+    clientId: string,
+    page: number,
+    pageSize: number
+  ): Promise<Paginated<ProjectRecord>> {
+    this.record('listOwnProjects', { clientId, page, pageSize });
+    const items = [...this.projects.values()]
+      .filter((project) => project.client_id === clientId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize).map((project) => ({ ...project })),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async createProject(clientId: string, input: CreateProjectInput): Promise<ProjectCreateResult> {
+    this.record('createProject', { clientId, input });
+    const project = projectFixture({
+      client_id: clientId,
+      title: input.title,
+      description: input.description,
+      category_id: input.category_id ?? null,
+      budget_min_cents: input.budget_min_cents ?? null,
+      budget_max_cents: input.budget_max_cents ?? null,
+      deadline: input.deadline ?? null,
+      status: input.status
+    });
+    this.projects.set(project.id, project);
+    return { id: project.id, slug: project.slug, status: project.status };
+  }
+
+  async updateProject(
+    clientId: string,
+    projectId: string,
+    input: UpdateProjectInput
+  ): Promise<ProjectRecord> {
+    this.record('updateProject', { clientId, projectId, input });
+    const project = this.projects.get(projectId);
+    if (!project || project.client_id !== clientId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Project not found');
+    }
+    if (project.status === 'in_progress') {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Hired projects are locked');
+    }
+    if (input.expected_updated_at && input.expected_updated_at !== project.updated_at) {
+      throw new ApiError(409, 'CONCURRENT_UPDATE', 'The project changed since you loaded it');
+    }
+    const fields = { ...input } as Partial<UpdateProjectInput> & Record<string, unknown>;
+    delete fields.expected_updated_at;
+    delete fields.skill_ids;
+    Object.assign(project, fields, { updated_at: new Date().toISOString() });
+    return { ...project };
+  }
+
+  async setProjectStatus(
+    clientId: string,
+    projectId: string,
+    input: ProjectStatusInput
+  ): Promise<ProjectRecord> {
+    this.record('setProjectStatus', { clientId, projectId, input });
+    const project = this.projects.get(projectId);
+    if (!project || project.client_id !== clientId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Project not found');
+    }
+    if (input.expected_updated_at && input.expected_updated_at !== project.updated_at) {
+      throw new ApiError(409, 'CONCURRENT_UPDATE', 'The project changed since you loaded it');
+    }
+    const allowed =
+      (project.status === 'open' && (input.status === 'closed' || input.status === 'cancelled')) ||
+      (project.status === 'closed' && input.status === 'open') ||
+      (project.status === 'in_progress' && (input.status === 'closed' || input.status === 'cancelled'));
+    if (!allowed) {
+      throw new ApiError(
+        422,
+        'VALIDATION_ERROR',
+        `Transition ${project.status} -> ${input.status} is not allowed`
+      );
+    }
+    project.status = input.status;
+    project.updated_at = new Date().toISOString();
+    return { ...project };
+  }
+
+  async listProposals(projectId: string): Promise<ProposalListItem[]> {
+    this.record('listProposals', projectId);
+    return [...this.proposals.values()]
+      .filter((proposal) => proposal.project_id === projectId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+      .map((proposal) => this.toProposalListItem(proposal));
+  }
+
+  async getProposalById(proposalId: string): Promise<ProposalRecord | null> {
+    this.record('getProposalById', proposalId);
+    const proposal = this.proposals.get(proposalId);
+    return proposal ? { ...proposal } : null;
+  }
+
+  async getOwnProposalForProject(
+    freelancerId: string,
+    projectId: string
+  ): Promise<ProposalRecord | null> {
+    this.record('getOwnProposalForProject', { freelancerId, projectId });
+    for (const proposal of this.proposals.values()) {
+      if (proposal.project_id === projectId && proposal.freelancer_id === freelancerId) {
+        return { ...proposal };
+      }
+    }
+    return null;
+  }
+
+  async submitProposal(
+    freelancerId: string,
+    projectId: string,
+    input: SubmitProposalInput
+  ): Promise<ProposalCreateResult> {
+    this.record('submitProposal', { freelancerId, projectId, input });
+    const project = this.projects.get(projectId);
+    if (!project) {
+      throw new ApiError(404, 'NOT_FOUND', 'Project not found');
+    }
+    if (project.client_id === freelancerId) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot propose on your own project');
+    }
+    if (project.status !== 'open') {
+      throw new ApiError(422, 'PROJECT_NOT_OPEN', 'This project is not open for proposals');
+    }
+    for (const proposal of this.proposals.values()) {
+      if (proposal.project_id === projectId && proposal.freelancer_id === freelancerId) {
+        throw new ApiError(
+          422,
+          'PROPOSAL_EXISTS',
+          'You already submitted a proposal for this project'
+        );
+      }
+    }
+    const proposal = proposalFixture({
+      project_id: projectId,
+      freelancer_id: freelancerId,
+      cover_letter: input.cover_letter,
+      bid_cents: input.bid_cents,
+      delivery_days: input.delivery_days
+    });
+    this.proposals.set(proposal.id, proposal);
+    return { id: proposal.id, status: proposal.status };
+  }
+
+  async listOwnProposals(freelancerId: string): Promise<OwnProposalListItem[]> {
+    this.record('listOwnProposals', freelancerId);
+    return [...this.proposals.values()]
+      .filter((proposal) => proposal.freelancer_id === freelancerId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+      .map((proposal) => this.toOwnProposalListItem(proposal));
+  }
+
+  async withdrawProposal(freelancerId: string, proposalId: string): Promise<void> {
+    this.record('withdrawProposal', { freelancerId, proposalId });
+    const proposal = this.proposals.get(proposalId);
+    if (!proposal || proposal.freelancer_id !== freelancerId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Proposal not found');
+    }
+    if (proposal.status !== 'pending') {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Only pending proposals can be withdrawn');
+    }
+    proposal.status = 'withdrawn';
+    proposal.updated_at = new Date().toISOString();
+  }
+
+  async acceptProposal(
+    clientId: string,
+    proposalId: string,
+    expectedUpdatedAt?: string
+  ): Promise<ProposalActionResult> {
+    this.record('acceptProposal', { clientId, proposalId, expectedUpdatedAt });
+    const proposal = this.proposals.get(proposalId);
+    if (!proposal) {
+      throw new ApiError(404, 'NOT_FOUND', 'Proposal not found');
+    }
+    const project = this.projects.get(proposal.project_id);
+    if (!project || project.client_id !== clientId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Proposal not found');
+    }
+    if (proposal.status !== 'pending') {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Only pending proposals can be accepted');
+    }
+    if (project.status !== 'open') {
+      throw new ApiError(422, 'PROJECT_NOT_OPEN', 'This project is not open for proposals');
+    }
+    if (expectedUpdatedAt && expectedUpdatedAt !== project.updated_at) {
+      throw new ApiError(409, 'CONCURRENT_UPDATE', 'The project changed since you loaded it');
+    }
+    proposal.status = 'accepted';
+    proposal.updated_at = new Date().toISOString();
+    for (const other of this.proposals.values()) {
+      if (other.project_id === project.id && other.id !== proposal.id && other.status === 'pending') {
+        other.status = 'rejected';
+        other.updated_at = new Date().toISOString();
+      }
+    }
+    project.status = 'in_progress';
+    project.hired_freelancer_id = proposal.freelancer_id;
+    project.hired_at = new Date().toISOString();
+    project.updated_at = new Date().toISOString();
+    return {
+      project_id: project.id,
+      proposal_id: proposal.id,
+      freelancer_id: proposal.freelancer_id,
+      bid_cents: proposal.bid_cents,
+      delivery_days: proposal.delivery_days,
+      status: 'accepted'
+    };
+  }
+
+  async rejectProposal(clientId: string, proposalId: string): Promise<void> {
+    this.record('rejectProposal', { clientId, proposalId });
+    const proposal = this.proposals.get(proposalId);
+    if (!proposal) {
+      throw new ApiError(404, 'NOT_FOUND', 'Proposal not found');
+    }
+    const project = this.projects.get(proposal.project_id);
+    if (!project || project.client_id !== clientId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Proposal not found');
+    }
+    if (proposal.status !== 'pending') {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Only pending proposals can be rejected');
+    }
+    proposal.status = 'rejected';
+    proposal.updated_at = new Date().toISOString();
+  }
+
+  async saveFreelancer(userId: string, freelancerId: string): Promise<void> {
+    this.record('saveFreelancer', { userId, freelancerId });
+    if (userId === freelancerId) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Cannot save yourself');
+    }
+    if (freelancerId === 'unknown-freelancer') {
+      throw new ApiError(404, 'NOT_FOUND', 'Freelancer not found');
+    }
+    const set = this.savedFreelancers.get(userId) ?? new Set<string>();
+    set.add(freelancerId);
+    this.savedFreelancers.set(userId, set);
+  }
+
+  async unsaveFreelancer(userId: string, freelancerId: string): Promise<void> {
+    this.record('unsaveFreelancer', { userId, freelancerId });
+    this.savedFreelancers.get(userId)?.delete(freelancerId);
+  }
+
+  async listSavedFreelancers(
+    userId: string,
+    page: number,
+    pageSize: number
+  ): Promise<Paginated<SavedFreelancerItem>> {
+    this.record('listSavedFreelancers', { userId, page, pageSize });
+    const ids = this.savedFreelancers.get(userId) ?? new Set<string>();
+    const items: SavedFreelancerItem[] = [...ids].map((id) => ({
+      id,
+      full_name: 'Bob Freelancer',
+      headline: 'Full-stack developer',
+      avatar_url: null,
+      country: null,
+      hourly_rate_cents: 500000,
+      is_verified: false
+    }));
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize),
+      total: items.length,
+      page,
+      page_size: pageSize
     };
   }
 }

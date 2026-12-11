@@ -10,7 +10,7 @@ architecture-ready for international expansion.
 
 Phases 0–4 implemented on the `vibe/*` PR stack (see
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
-(27 tables), hardened RLS with an executable 133-assertion security suite, backend
+(27 tables), hardened RLS with an executable 158-assertion security suite, backend
 foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
 profile APIs, and the marketplace (gig CRUD via privileged RPCs, full-text search with
 filters/sorts/pagination, saved gigs, freelancer discovery) with its UI. Orders,
@@ -30,7 +30,7 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-supabase db push                       # apply migrations 0001-0008
+supabase db push                       # apply migrations 0001-0009
 supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 
@@ -49,7 +49,7 @@ supabase/tests/run.sh                  # RLS/security suite on local Postgres
 |---|---|
 | [Product requirements](docs/PRODUCT_REQUIREMENTS.md) | Modules and per-module status |
 | [Architecture](docs/ARCHITECTURE.md) | System shape, components, decisions |
-| [Database schema](docs/DATABASE_SCHEMA.md) | 27 tables, RPC contracts, indexes, enums, triggers |
+| [Database schema](docs/DATABASE_SCHEMA.md) | 28 tables, RPC contracts, indexes, enums, triggers |
 | [API documentation](docs/API_DOCUMENTATION.md) | Endpoints (implemented + phase plan) |
 | [Security](docs/SECURITY.md) | Measures in place, planned controls, threat model |
 | [Technical risks](docs/TECHNICAL_RISKS.md) | Risk register + full RLS policy matrix |

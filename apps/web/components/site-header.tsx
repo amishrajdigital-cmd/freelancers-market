@@ -20,7 +20,10 @@ export function SiteHeader() {
 
         <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
           <Link href="/gigs" className="transition hover:text-brand-600">
-            Explore services
+            Services
+          </Link>
+          <Link href="/projects" className="transition hover:text-brand-600">
+            Projects
           </Link>
           <Link href="/freelancers" className="transition hover:text-brand-600">
             Freelancers

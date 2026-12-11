@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { Alert } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
 
 interface FreelancerProfileResponse {
   profile: {
@@ -33,14 +34,37 @@ function formatRate(cents: number): string {
 
 export default function FreelancerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const { user } = useAuth();
   const [data, setData] = useState<FreelancerProfileResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<FreelancerProfileResponse>(`/freelancers/${id}`)
       .then(setData)
       .catch(() => setError('This profile could not be found or is not available.'));
   }, [id]);
+
+  const toggleSave = async () => {
+    if (!user || saveBusy) return;
+    setSaveBusy(true);
+    setSaveError(null);
+    try {
+      if (saved) {
+        await apiFetch(`/freelancers/${id}/save`, { method: 'DELETE' });
+        setSaved(false);
+      } else {
+        await apiFetch(`/freelancers/${id}/save`, { method: 'POST' });
+        setSaved(true);
+      }
+    } catch {
+      setSaveError('Could not update your saved freelancers. Please try again.');
+    } finally {
+      setSaveBusy(false);
+    }
+  };
 
   if (error) {
     return (
@@ -95,6 +119,24 @@ export default function FreelancerProfilePage({ params }: { params: Promise<{ id
               <span>Member since {new Date(p.member_since).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</span>
             </div>
           </div>
+          {user ? (
+            <div className="shrink-0">
+              <button
+                type="button"
+                onClick={() => void toggleSave()}
+                disabled={saveBusy}
+                aria-pressed={saved}
+                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition disabled:opacity-60 ${
+                  saved
+                    ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400'
+                }`}
+              >
+                {saved ? '★ Saved' : '☆ Save freelancer'}
+              </button>
+              {saveError ? <p className="mt-2 text-xs text-red-600">{saveError}</p> : null}
+            </div>
+          ) : null}
         </div>
         {p.bio ? (
           <p className="mt-6 whitespace-pre-line border-t border-slate-100 pt-5 text-sm leading-relaxed text-slate-600">
@@ -163,13 +205,19 @@ export default function FreelancerProfilePage({ params }: { params: Promise<{ id
 
       <section className="mt-6 rounded-2xl border border-brand-100 bg-brand-50 p-6 text-center">
         <h2 className="font-display text-base font-semibold text-brand-800">Want to work with {p.full_name?.split(' ')[0] ?? 'this freelancer'}?</h2>
-        <p className="mt-1 text-sm text-brand-700">Browse services offered by {p.full_name?.split(' ')[0] ?? 'this freelancer'}.</p>
+        <p className="mt-1 text-sm text-brand-700">Browse their services, or post a project and invite proposals.</p>
         <div className="mt-4 flex flex-wrap justify-center gap-3">
           <Link
             href="/gigs"
             className="rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
           >
             Browse services
+          </Link>
+          <Link
+            href="/projects"
+            className="rounded-lg border border-brand-300 px-5 py-2.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-100"
+          >
+            Browse projects
           </Link>
         </div>
       </section>
