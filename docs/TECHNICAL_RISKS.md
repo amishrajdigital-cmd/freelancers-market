@@ -63,6 +63,13 @@ test suite in `supabase/tests/` (34 assertions; run with `supabase/tests/run.sh`
 | conversations / participants / messages | participants only | messages: participant sender only | none | none |
 | notifications | own | service role only | own, `read_at` column only | none |
 | audit_logs | admin | service role only | none | none |
+| portfolio_items | public | owner (freelancer) | owner | owner |
+| gig_packages | gig-visible (active/owner/admin) | gig owner | gig owner | gig owner |
+| payouts | own (freelancer) / admin | service role only | service role only | none |
+| refunds | order participants / admin | service role only | service role only | none |
+| dispute_evidence | dispute participants / admin | dispute participants | service role only | none |
+| saved_gigs / saved_freelancers | own | own | own | own |
+| reports | own (reporter) / admin | authenticated (status open only) | admin only | none |
 
 Residual notes: (1) DELETE access is intentionally absent everywhere except
 `freelancer_skills` and admin-on-gigs — soft-delete/status transitions are the API's job;
