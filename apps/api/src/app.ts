@@ -19,10 +19,12 @@ import { requestLogger } from './middleware/requestLogger';
 import { getSupabaseAdmin, getSupabaseAnon, isSupabaseConfigured } from './lib/supabase';
 import { SupabaseAuthApi, type AuthApi } from './services/auth';
 import { SupabaseGigStore, type GigStore } from './services/gigs';
+import { SupabaseProjectStore, type ProjectStore } from './services/projects';
 import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
 import { createAuthRouter } from './routes/auth';
 import { createGigRouter } from './routes/gigs';
 import { createProfileRouter } from './routes/profiles';
+import { createProjectRouter } from './routes/projects';
 import { healthRouter } from './routes/health';
 
 export interface AppOptions {
@@ -31,6 +33,7 @@ export interface AppOptions {
   authApi?: AuthApi;
   profileStore?: ProfileStore;
   gigStore?: GigStore;
+  projectStore?: ProjectStore;
 }
 
 function defaultAuthApi(): AuthApi {
@@ -52,6 +55,54 @@ function defaultGigStore(): GigStore {
     return new SupabaseGigStore(getSupabaseAdmin());
   }
   return failClosedGigStore();
+}
+
+function defaultProjectStore(): ProjectStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseProjectStore(getSupabaseAdmin());
+  }
+  return failClosedProjectStore();
+}
+
+function failClosedProjectStore(): ProjectStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    listProjects: blockedRecord,
+    getProjectBySlug: blockedRecord,
+    getProjectById: blockedRecord,
+    getOwnProject: blockedRecord,
+    listOwnProjects: blockedRecord,
+    createProject: blockedRecord,
+    updateProject: blockedRecord,
+    setProjectStatus: blockedRecord,
+    listProposals: blockedRecord,
+    getProposalById: blockedRecord,
+    getOwnProposalForProject: blockedRecord,
+    submitProposal: blockedRecord,
+    listOwnProposals: blockedRecord,
+    withdrawProposal: async () => {
+      throw blocked();
+    },
+    acceptProposal: blockedRecord,
+    rejectProposal: async () => {
+      throw blocked();
+    },
+    saveFreelancer: async () => {
+      throw blocked();
+    },
+    unsaveFreelancer: async () => {
+      throw blocked();
+    },
+    listSavedFreelancers: blockedRecord
+  };
 }
 
 function failClosedGigStore(): GigStore {
@@ -152,6 +203,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   const profileStore = options.profileStore ?? defaultProfileStore();
   const gigStore = options.gigStore ?? defaultGigStore();
+  const projectStore = options.projectStore ?? defaultProjectStore();
   const authApi = options.authApi ?? defaultAuthApi();
 
   const verifyToken: TokenVerifier =
@@ -215,6 +267,11 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     '/api/v1',
     createGigRouter({ gigStore, requireAuth, loadProfile, writeLimiter, optionalAuth })
+  );
+
+  app.use(
+    '/api/v1',
+    createProjectRouter({ projectStore, requireAuth, loadProfile, writeLimiter, optionalAuth })
   );
 
   app.use(notFoundHandler);
