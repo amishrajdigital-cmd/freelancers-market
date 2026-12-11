@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+.next/
+out/
+coverage/
+
+# env & secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# supabase local runtime
+supabase/.branches/
+supabase/.temp/
+
+# misc
+.DS_Store
+*.log
+.turbo/
+.eslintcache
+*.tsbuildinfo
