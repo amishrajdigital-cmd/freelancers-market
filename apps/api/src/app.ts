@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { ApiError } from './lib/errors';
@@ -14,12 +14,14 @@ import {
 } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
-import { createAuthLimiter, createGeneralLimiter } from './middleware/rateLimit';
+import { createAuthLimiter, createGeneralLimiter, createWriteLimiter } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
 import { getSupabaseAdmin, getSupabaseAnon, isSupabaseConfigured } from './lib/supabase';
 import { SupabaseAuthApi, type AuthApi } from './services/auth';
+import { SupabaseGigStore, type GigStore } from './services/gigs';
 import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
 import { createAuthRouter } from './routes/auth';
+import { createGigRouter } from './routes/gigs';
 import { createProfileRouter } from './routes/profiles';
 import { healthRouter } from './routes/health';
 
@@ -28,6 +30,7 @@ export interface AppOptions {
   fetchProfile?: ProfileFetcher;
   authApi?: AuthApi;
   profileStore?: ProfileStore;
+  gigStore?: GigStore;
 }
 
 function defaultAuthApi(): AuthApi {
@@ -42,6 +45,46 @@ function defaultProfileStore(): ProfileStore {
     return new SupabaseProfileStore(getSupabaseAdmin());
   }
   return failClosedProfileStore();
+}
+
+function defaultGigStore(): GigStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseGigStore(getSupabaseAdmin());
+  }
+  return failClosedGigStore();
+}
+
+function failClosedGigStore(): GigStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    listGigs: blockedRecord,
+    getGigBySlug: blockedRecord,
+    getGigById: blockedRecord,
+    getOwnGig: blockedRecord,
+    listOwnGigs: blockedRecord,
+    createGig: blockedRecord,
+    updateGig: blockedRecord,
+    setGigStatus: blockedRecord,
+    replacePackages: blockedRecord,
+    saveGig: async () => {
+      throw blocked();
+    },
+    unsaveGig: async () => {
+      throw blocked();
+    },
+    listSavedGigs: blockedRecord,
+    listCategories: blockedRecord,
+    listSkills: blockedRecord,
+    listFreelancers: blockedRecord
+  };
 }
 
 function failClosedAuth(): AuthApi {
@@ -108,6 +151,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(requestLogger);
 
   const profileStore = options.profileStore ?? defaultProfileStore();
+  const gigStore = options.gigStore ?? defaultGigStore();
   const authApi = options.authApi ?? defaultAuthApi();
 
   const verifyToken: TokenVerifier =
@@ -131,9 +175,23 @@ export function createApp(options: AppOptions = {}): Express {
 
   const requireAuth = createRequireAuth(verifyToken);
   const loadProfile = createLoadProfile(fetchProfile);
+  const optionalAuth: RequestHandler = (req, _res, next) => {
+    const header = req.headers.authorization;
+    if (header?.startsWith('Bearer ')) {
+      verifyToken(header.slice('Bearer '.length))
+        .then((user) => {
+          (req as AuthedRequest).user = user;
+          next();
+        })
+        .catch(() => next());
+      return;
+    }
+    next();
+  };
 
   const generalLimiter = createGeneralLimiter();
   const authLimiter = createAuthLimiter();
+  const writeLimiter = createWriteLimiter();
 
   app.use('/api/v1', generalLimiter);
   app.use('/api/v1', healthRouter);
@@ -152,6 +210,11 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     '/api/v1',
     createProfileRouter({ profileStore, requireAuth, loadProfile })
+  );
+
+  app.use(
+    '/api/v1',
+    createGigRouter({ gigStore, requireAuth, loadProfile, writeLimiter, optionalAuth })
   );
 
   app.use(notFoundHandler);

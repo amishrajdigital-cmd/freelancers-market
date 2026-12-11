@@ -23,18 +23,10 @@ interface ProfileResponse {
   completion: { percent: number; missing: string[] };
 }
 
-const AVAILABLE_SKILLS = [
-  { slug: 'react', name: 'React' },
-  { slug: 'nextjs', name: 'Next.js' },
-  { slug: 'nodejs', name: 'Node.js' },
-  { slug: 'typescript', name: 'TypeScript' },
-  { slug: 'python', name: 'Python' },
-  { slug: 'figma', name: 'Figma' },
-  { slug: 'ui-ux-design', name: 'UI/UX Design' },
-  { slug: 'copywriting', name: 'Copywriting' },
-  { slug: 'seo', name: 'SEO' },
-  { slug: 'video-editing', name: 'Video Editing' }
-];
+interface SkillOption {
+  slug: string;
+  name: string;
+}
 
 function OnboardingForm() {
   const { role, refreshUser } = useAuth();
@@ -55,8 +47,17 @@ function OnboardingForm() {
     languages: ''
   });
   const [skills, setSkills] = useState<string[]>([]);
+  const [availableSkills, setAvailableSkills] = useState<SkillOption[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (role === 'freelancer') {
+      apiFetch<{ skills: SkillOption[] }>('/skills')
+        .then((s) => setAvailableSkills(s.skills))
+        .catch(() => undefined);
+    }
+  }, [role]);
 
   useEffect(() => {
     apiFetch<ProfileResponse>('/me/profile')
@@ -163,7 +164,7 @@ function OnboardingForm() {
           </div>
           <Field label="Skills" hint="Pick up to 20 skills.">
             <div className="flex flex-wrap gap-2">
-              {AVAILABLE_SKILLS.map((skill) => {
+              {availableSkills.map((skill) => {
                 const selected = skills.includes(skill.slug);
                 return (
                   <button

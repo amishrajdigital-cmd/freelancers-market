@@ -76,6 +76,26 @@ Residual notes: (1) DELETE access is intentionally absent everywhere except
 (2) the audit relies on RLS + grants under the direct-Supabase-SDK path; the Express API
 remains the primary write path (defense in depth, R5).
 
+## Phase 4 residuals (marketplace)
+
+- **Legacy `SECURITY DEFINER` search paths.** `refresh_gig_rating` and `handle_new_user`
+  (migration 0001) retain `search_path = public` bodies. Mitigations applied in 0006:
+  schema-level `CREATE` revoked from `PUBLIC`/`anon`/`authenticated` (blocks search-path
+  object shadowing by unprivileged users) and direct `EXECUTE` revoked (triggers still
+  fire — verified by test). `is_admin()` keeps public EXECUTE because RLS policies call
+  it in invoker context. Fully rewriting the 0001 function bodies is an append-only
+  migration deferred to Phase 11's final security pass; until then the residual risk is
+  a superuser/owner-shadowing pattern, which the CREATE revocation forecloses for
+  ordinary roles.
+- **`p_owner` trust boundary.** Privileged RPCs cannot authenticate callers themselves
+  (service-role key). Documented in ADR-009; risk accepted because the key never leaves
+  the API process and the API re-validates ownership before each call.
+- **`TEMP` privilege on `public` schema** not yet revoked (needs a live-project check;
+  deferred to Phase 11).
+- **Live behavior unverified.** No Supabase project credentials exist yet: RLS/RPC
+  behavior is proven by the local vanilla-Postgres suite (133 assertions), not against a
+  hosted project.
+
 ## Decisions locked for Phase 0
 
 1. Frontend: **Next.js + TypeScript** (App Router), Tailwind CSS.

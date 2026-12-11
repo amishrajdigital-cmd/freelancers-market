@@ -9,8 +9,9 @@ All responses are JSON. Error shape:
 ```
 
 Error codes: `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404),
-`VALIDATION_ERROR` (400), `RATE_LIMITED` (429), `SUPABASE_NOT_CONFIGURED` (503),
-`AUTH_NOT_CONFIGURED` (503), `INTERNAL_ERROR` (500).
+`VALIDATION_ERROR` (400 zod / 422 database constraint), `CONCURRENT_UPDATE` (409),
+`NO_PACKAGES` (422), `INVALID_TRANSITION` (422), `RATE_LIMITED` (429),
+`SUPABASE_NOT_CONFIGURED` (503), `AUTH_NOT_CONFIGURED` (503), `INTERNAL_ERROR` (500).
 
 ## Implemented
 
@@ -56,6 +57,17 @@ Revokes the session server-side → `204`. Idempotent.
 ### Auth — `POST /auth/reset-password` (Bearer = token from the reset link)
 `{ "password" }` → `200` · `401` invalid/expired token.
 
+### Auth — all rate-limited (implemented in PR #5)
+
+| Endpoint | Description |
+|---|---|
+| `POST /auth/register` | `{ email, password (min 8), full_name (2–80), role: client\|freelancer }`; admin role rejected; tokens + profile bootstrap |
+| `POST /auth/login` | Email + password → access/refresh tokens; role from DB |
+| `POST /auth/refresh` | Refresh token rotation |
+| `POST /auth/logout` | Revokes the session |
+| `POST /auth/forgot-password` | Always 200 (no account enumeration) |
+| `POST /auth/reset-password` | Token-bearing bearer; password policy enforced |
+
 ### Profiles — all require a valid Bearer token; role/status loaded from `profiles`
 
 | Endpoint | Description |
@@ -68,6 +80,27 @@ Revokes the session server-side → `204`. Idempotent.
 | `POST /me/deactivate` | Self-deactivation → `status='deactivated'`, all access blocked with `403` |
 | `GET /freelancers/:id` | **Public** freelancer profile view (no auth); clients/unknown → 404 |
 
+### Marketplace — gigs (Phase 4)
+
+All freelancer-write endpoints require a Bearer token, `role='freelancer'` and
+`status='active'` (403 otherwise). Every write goes through a privileged database RPC —
+ownership is re-validated inside the transaction; the API never trusts client-side ids.
+
+| Endpoint | Auth | Description |
+|---|---|---|
+| `GET /gigs` | public | Search/filter/sort/paginate. Query: `q, category, skill (slugs), min_price/max_price (cents), min_rating (1–5), delivery_days, sort=relevance\|newest\|price_asc\|price_desc\|rating (default rating), page ≤ 100, page_size ≤ 48`. Returns `{ items, total (exact), page, page_size }`; only `status='active'` listings; each item embeds the freelancer's public card |
+| `GET /gigs/:slug` | public (+optional auth) | Detail with packages; non-active listings are 404 for everyone except the owner (or an admin) |
+| `GET /categories`, `GET /skills` | public | Taxonomy for filters/forms |
+| `GET /freelancers` | public | Freelancer discovery: `q, skill, page, page_size` |
+| `POST /gigs` | freelancer | Create. Body: `title (8–120), description (50–10000), category_id?, skill_ids? ≤10, cover_image_path?, status='draft'\|'active', packages (1–3, basic required, unique tiers)`. Atomic gig+packages+skills; price synced to basic tier → `201 { gig: { id, slug, status, price_cents } }` |
+| `GET /me/gigs` | freelancer | Own listings, all statuses, paginated |
+| `GET /me/gigs/:id` | freelancer | Owner detail: `{ gig, packages, skill_ids }`; foreign ids → 404 |
+| `PATCH /gigs/:id` | freelancer | Partial update of whitelisted fields (`title, description, category_id, delivery_days, revisions, cover_image_path, skill_ids`) + optional `expected_updated_at`. Atomic field+skill update via `update_gig` RPC. `status`/`price_cents`/`slug`/aggregates are **not** patchable (mass-assignment safe, `.strict()` → 400). Stale `expected_updated_at` → `409 CONCURRENT_UPDATE` |
+| `POST /gigs/:id/status` | freelancer | `{ status: 'active'\|'paused'\|'removed', expected_updated_at? }`. `→ active` (from draft **or** paused) requires ≥ 1 package (422 `NO_PACKAGES`); invalid transitions → 422 `INVALID_TRANSITION`; conflict → 409 |
+| `PUT /gigs/:id/packages` | freelancer | Full replacement (1–3 packages, basic required); atomic; price re-synced |
+| `POST /gigs/:id/save` / `DELETE /gigs/:id/save` | any active user | Save/unsave favourite; active gigs only; duplicate save is idempotent |
+| `GET /me/saved/gigs` | any active user | Saved listings, newest first, paginated |
+
 ## Cross-cutting behavior
 
 - Rate limiting: general budget per IP on `/api/v1` (draft-7 `RateLimit` headers);
@@ -79,9 +112,9 @@ Revokes the session server-side → `204`. Idempotent.
 
 | Phase | Endpoints |
 |---|---|
-| 3 | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET/PUT /me/profile`, `POST /me/avatar`, `DELETE /me` (deactivate) |
-| 4 | `GET /categories`, `GET /skills`, gigs CRUD, `GET /gigs` (search/filter/sort/paginate), `GET /gigs/:slug`, saved gigs |
-| 5 | projects CRUD, `GET /projects`, proposals submit/withdraw/accept/reject |
+| 3 | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET/PUT /me/profile`, `POST /me/avatar`, `DELETE /me` (deactivate) — **implemented, see PR #5; section above pending its own doc pass** |
+| 4 | ✅ Delivered — see "Marketplace — gigs" above |
+| 5 | projects CRUD, `GET /projects`, proposals submit/withdraw/accept/reject; saved freelancers (`POST/DELETE /freelancers/:id/save`, `GET /me/saved/freelancers` — table + RLS exist from Phase 0, endpoints/UI intentionally deferred) |
 | 6 | orders lifecycle transitions, deliverables, conversations, messages, notifications |
 | 7 | reviews, reports, disputes + evidence |
 | 8 | Razorpay order create, webhook (HMAC-verified, idempotent), refunds, payouts |

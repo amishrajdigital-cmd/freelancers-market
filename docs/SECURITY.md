@@ -16,14 +16,35 @@ Release-blocking requirements and their current state.
 - **Signup role sanitization**: `handle_new_user()` SECURITY DEFINER trigger accepts only `freelancer` from untrusted signup metadata; every other value (including `admin`) becomes `client` — verified by DB tests.
 - **Account status enforcement**: `profiles.status` (active/suspended/deactivated) checked in auth middleware and at login; deactivated accounts get `403 ACCOUNT_DEACTIVATED`; `status` is not user-writable (column grants).
 - **No account enumeration**: forgot-password always returns an identical generic response; registration conflicts return 409 (accepted tradeoff, documented).
-- **Executable policy test suite**: `supabase/tests/run.sh` — 51 assertions
-  impersonating client/freelancer/admin/unauthenticated identities. CI-runnable.
+- **Executable policy test suite**: `supabase/tests/run.sh` — 133 assertions
+  impersonating client/freelancer/admin/unauthenticated identities (plus service_role),
+  covering the full RLS policy matrix, privileged-RPC authorization and EXECUTE
+  privileges, atomicity/rollback, actual sort-order and pagination behavior, and query
+  plan shapes. CI-runnable (`db-security` job).
 - **API hardening**: helmet, CORS allow-list, general + auth rate limits, JSON error
   mapping, Zod-validated env (production fails fast without Supabase keys), pino logs
   with secret redaction, request IDs.
 - **Service-role key** only ever in `apps/api` environment; web app receives anon key
   only; `.env*` git-ignored; `.env.example` documents every variable.
 - **No secrets in code/PRs**; placeholder-only env samples.
+
+## Marketplace security (Phase 4)
+
+- **Authorization layering**: API middleware (JWT + DB-loaded role/status + rate limits)
+  is the primary boundary; privileged RPCs re-validate ownership, freelancer-role
+  eligibility and whitelisted fields inside the DB transaction; RLS remains
+  defense-in-depth for any direct-SDK path.
+- **`p_owner` caveat**: with the service-role key an RPC cannot authenticate its caller;
+  therefore that key is API-process-only (frontend uses no Supabase client at all —
+  verified by grep) and every RPC maps foreign/unknown ids to 404 (`GIG_NOT_FOUND`).
+- **Optimistic concurrency**: `expected_updated_at` on PATCH/status changes →
+  `409 CONCURRENT_UPDATE` instead of lost updates.
+- **No user-writable aggregates**: `avg_rating`/`review_count` are trigger-maintained;
+  PATCH/status RPCs cannot touch them; gig packages/price/slug are not client-patchable.
+- **RLS regression found & fixed**: `gigs_admin_all` `with check (true)` allowed any
+  authenticated user to insert gigs directly (Postgres ignores `USING` for the INSERT leg
+  of `FOR ALL`); recreated with `with check (public.is_admin())` in 0006 and covered by
+  tests.
 
 ## Planned (phase-gated)
 
@@ -43,5 +64,10 @@ Release-blocking requirements and their current state.
   Zod schemas (never `req.body` passthrough).
 - **Injection**: Supabase client parameterizes all queries; no dynamic SQL from user
   input (test-harness `format()` calls are test-only).
-- **SECURITY DEFINER functions**: all pin `search_path = public`; enumerated in
-  `docs/DATABASE_SCHEMA.md`.
+- **SECURITY DEFINER functions**: the Phase 4 write RPCs (0006) pin
+  `set search_path = ''` with fully qualified object references and `EXECUTE` granted to
+  `service_role` only; the 0001 triggers (`refresh_gig_rating`, `handle_new_user`) keep
+  `search_path = public` (append-only migration, hardening deferred to Phase 11) but are
+  mitigated: schema-level `CREATE` revoked from `PUBLIC`/`anon`/`authenticated` and
+  direct `EXECUTE` revoked (trigger execution verified unaffected). `is_admin()` keeps
+  public EXECUTE because RLS policies invoke it.

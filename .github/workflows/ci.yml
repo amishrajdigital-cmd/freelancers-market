@@ -54,8 +54,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test (API)
-        run: npm run test --workspace @fm/api
+      - name: Test (API + web)
+        run: npm run test
 
       - name: Build
         run: npm run build

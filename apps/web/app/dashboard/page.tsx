@@ -43,10 +43,14 @@ const MISSING_LABELS: Record<string, string> = {
 const LINKS: Record<'client' | 'freelancer', { href: string; label: string; description: string }[]> = {
   client: [
     { href: '/settings/profile', label: 'Profile settings', description: 'Company details, location and website' },
+    { href: '/gigs', label: 'Explore services', description: 'Find freelancers for your next project' },
+    { href: '/saved', label: 'Saved services', description: 'Listings you bookmarked while browsing' },
     { href: '/onboarding', label: 'Complete onboarding', description: 'Finish your client profile' }
   ],
   freelancer: [
+    { href: '/dashboard/gigs', label: 'My services', description: 'Create, publish and manage your listings' },
     { href: '/settings/profile', label: 'Profile settings', description: 'Skills, rates, education, portfolio' },
+    { href: '/gigs', label: 'Explore services', description: 'See how other freelancers position their work' },
     { href: '/onboarding', label: 'Complete onboarding', description: 'Finish your freelancer profile' }
   ]
 };
