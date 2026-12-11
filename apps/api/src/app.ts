@@ -19,10 +19,14 @@ import { requestLogger } from './middleware/requestLogger';
 import { getSupabaseAdmin, getSupabaseAnon, isSupabaseConfigured } from './lib/supabase';
 import { SupabaseAuthApi, type AuthApi } from './services/auth';
 import { SupabaseGigStore, type GigStore } from './services/gigs';
+import { SupabaseMessagingStore, type MessagingStore } from './services/messaging';
+import { SupabaseOrderStore, type OrderStore } from './services/orders';
 import { SupabaseProjectStore, type ProjectStore } from './services/projects';
 import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
 import { createAuthRouter } from './routes/auth';
 import { createGigRouter } from './routes/gigs';
+import { createMessagingRouter } from './routes/messaging';
+import { createOrderRouter } from './routes/orders';
 import { createProfileRouter } from './routes/profiles';
 import { createProjectRouter } from './routes/projects';
 import { healthRouter } from './routes/health';
@@ -34,6 +38,8 @@ export interface AppOptions {
   profileStore?: ProfileStore;
   gigStore?: GigStore;
   projectStore?: ProjectStore;
+  orderStore?: OrderStore;
+  messagingStore?: MessagingStore;
 }
 
 function defaultAuthApi(): AuthApi {
@@ -62,6 +68,59 @@ function defaultProjectStore(): ProjectStore {
     return new SupabaseProjectStore(getSupabaseAdmin());
   }
   return failClosedProjectStore();
+}
+
+function defaultOrderStore(): OrderStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseOrderStore(getSupabaseAdmin());
+  }
+  return failClosedOrderStore();
+}
+
+function defaultMessagingStore(): MessagingStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseMessagingStore(getSupabaseAdmin());
+  }
+  return failClosedMessagingStore();
+}
+
+function failClosedOrderStore(): OrderStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    createOrder: blockedRecord,
+    transitionOrder: blockedRecord,
+    getOrderForUser: blockedRecord,
+    listOrdersForUser: blockedRecord,
+    addDeliverable: blockedRecord
+  };
+}
+
+function failClosedMessagingStore(): MessagingStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    startConversation: blockedRecord,
+    listConversations: blockedRecord,
+    listMessages: blockedRecord,
+    sendMessage: blockedRecord,
+    listNotifications: blockedRecord,
+    markNotificationsRead: blockedRecord
+  };
 }
 
 function failClosedProjectStore(): ProjectStore {
@@ -204,6 +263,8 @@ export function createApp(options: AppOptions = {}): Express {
   const profileStore = options.profileStore ?? defaultProfileStore();
   const gigStore = options.gigStore ?? defaultGigStore();
   const projectStore = options.projectStore ?? defaultProjectStore();
+  const orderStore = options.orderStore ?? defaultOrderStore();
+  const messagingStore = options.messagingStore ?? defaultMessagingStore();
   const authApi = options.authApi ?? defaultAuthApi();
 
   const verifyToken: TokenVerifier =
@@ -272,6 +333,16 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     '/api/v1',
     createProjectRouter({ projectStore, requireAuth, loadProfile, writeLimiter, optionalAuth })
+  );
+
+  app.use(
+    '/api/v1',
+    createOrderRouter({ orderStore, requireAuth, loadProfile, writeLimiter })
+  );
+
+  app.use(
+    '/api/v1',
+    createMessagingRouter({ messagingStore, requireAuth, loadProfile, writeLimiter })
   );
 
   app.use(notFoundHandler);

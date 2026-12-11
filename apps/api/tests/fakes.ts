@@ -40,6 +40,21 @@ import type {
   SavedFreelancerItem
 } from '../src/services/projects';
 import type {
+  DeliverableRecord,
+  OrderCreateResult,
+  OrderDetail,
+  OrderListItem,
+  OrderStatus,
+  OrderStore,
+  OrderTransitionResult
+} from '../src/services/orders';
+import type {
+  ConversationListItem,
+  MessagingStore,
+  MessageRecord,
+  NotificationRecord
+} from '../src/services/messaging';
+import type {
   CreateProjectInput,
   ProjectListQuery,
   ProjectStatusInput,
@@ -1038,5 +1053,382 @@ export class FakeProjectStore implements ProjectStore {
       page,
       page_size: pageSize
     };
+  }
+}
+
+export interface FakeOrder extends Record<string, unknown> {
+  id: string;
+  gig_id: string;
+  client_id: string;
+  freelancer_id: string;
+  amount_cents: number;
+  platform_fee_cents: number;
+  status: OrderStatus;
+  started_at: string | null;
+  delivered_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function orderFixture(overrides: Partial<FakeOrder> = {}): FakeOrder {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    gig_id: crypto.randomUUID(),
+    client_id: ALICE_ID,
+    freelancer_id: BOB_ID,
+    amount_cents: 250000,
+    platform_fee_cents: 0,
+    status: 'pending',
+    started_at: null,
+    delivered_at: null,
+    completed_at: null,
+    cancelled_at: null,
+    created_at: now,
+    updated_at: now,
+    ...overrides
+  };
+}
+
+export class FakeOrderStore implements OrderStore {
+  readonly orders = new Map<string, FakeOrder>();
+  readonly deliverables = new Map<string, DeliverableRecord & { order_id: string }>();
+  readonly calls: Array<{ method: string; args: unknown }> = [];
+  nextTransitionError: Error | null = null;
+
+  private record(method: string, args: unknown): void {
+    this.calls.push({ method, args });
+  }
+
+  private toListItem(order: FakeOrder): OrderListItem {
+    return {
+      ...order,
+      gig: { id: order.gig_id, title: 'Test Gig', slug: 'test-gig' },
+      counterparty:
+        order.client_id === ALICE_ID
+          ? { id: order.freelancer_id, full_name: 'Bob Freelancer', avatar_url: null }
+          : { id: order.client_id, full_name: 'Alice Client', avatar_url: null }
+    };
+  }
+
+  async createOrder(clientId: string, input: { gig_id: string; package_id: string }): Promise<OrderCreateResult> {
+    this.record('createOrder', { clientId, input });
+    const now = new Date().toISOString();
+    const order = orderFixture({
+      gig_id: input.gig_id,
+      client_id: clientId,
+      created_at: now,
+      updated_at: now
+    });
+    this.orders.set(order.id, order);
+    return {
+      id: order.id,
+      gig_id: order.gig_id,
+      freelancer_id: order.freelancer_id,
+      amount_cents: order.amount_cents,
+      platform_fee_cents: order.platform_fee_cents,
+      status: order.status
+    };
+  }
+
+  async transitionOrder(
+    actorId: string,
+    orderId: string,
+    input: { action: string; expected_updated_at?: string }
+  ): Promise<OrderTransitionResult> {
+    this.record('transitionOrder', { actorId, orderId, input });
+    const order = this.orders.get(orderId);
+    if (!order || (order.client_id !== actorId && order.freelancer_id !== actorId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order not found');
+    }
+    if (this.nextTransitionError) {
+      const error = this.nextTransitionError;
+      this.nextTransitionError = null;
+      throw error;
+    }
+    const isClient = order.client_id === actorId;
+    const isFreelancer = order.freelancer_id === actorId;
+    if (
+      (input.action === 'start' && !isClient) ||
+      (input.action === 'deliver' && !isFreelancer) ||
+      (input.action === 'accept' && !isClient)
+    ) {
+      throw new ApiError(403, 'FORBIDDEN', 'You do not have access to this resource');
+    }
+    const allowed =
+      (input.action === 'start' && order.status === 'pending') ||
+      (input.action === 'deliver' && order.status === 'in_progress') ||
+      (input.action === 'accept' && order.status === 'delivered') ||
+      (input.action === 'cancel' && ['pending', 'in_progress'].includes(order.status)) ||
+      (input.action === 'dispute' && ['in_progress', 'delivered'].includes(order.status));
+    if (!allowed) {
+      throw new ApiError(
+        422,
+        'INVALID_TRANSITION',
+        `Cannot ${input.action} an order in status ${order.status}`
+      );
+    }
+    const statusByAction: Record<string, OrderStatus> = {
+      start: 'in_progress',
+      deliver: 'delivered',
+      accept: 'completed',
+      cancel: 'cancelled',
+      dispute: 'disputed'
+    };
+    const now = new Date().toISOString();
+    order.status = statusByAction[input.action] ?? order.status;
+    order.updated_at = now;
+    if (input.action === 'start') order.started_at = now;
+    if (input.action === 'deliver') order.delivered_at = now;
+    if (input.action === 'accept') order.completed_at = now;
+    if (input.action === 'cancel') order.cancelled_at = now;
+    return { id: order.id, status: order.status, updated_at: order.updated_at };
+  }
+
+  async getOrderForUser(userId: string, orderId: string): Promise<OrderDetail | null> {
+    this.record('getOrderForUser', { userId, orderId });
+    const order = this.orders.get(orderId);
+    if (!order || (order.client_id !== userId && order.freelancer_id !== userId)) {
+      return null;
+    }
+    return {
+      ...order,
+      gig: { id: order.gig_id, title: 'Test Gig', slug: 'test-gig' },
+      deliverables: [...this.deliverables.values()]
+        .filter((d) => d.order_id === orderId)
+        .map((d) => ({ ...d }))
+    };
+  }
+
+  async listOrdersForUser(
+    userId: string,
+    role: 'client' | 'freelancer',
+    query: { status?: string; page: number; page_size: number }
+  ): Promise<Paginated<OrderListItem>> {
+    this.record('listOrdersForUser', { userId, role, query });
+    const matches = [...this.orders.values()].filter(
+      (order) =>
+        order[role === 'client' ? 'client_id' : 'freelancer_id'] === userId &&
+        (!query.status || order.status === query.status)
+    );
+    matches.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const from = (query.page - 1) * query.page_size;
+    return {
+      items: matches.slice(from, from + query.page_size).map((order) => this.toListItem(order)),
+      total: matches.length,
+      page: query.page,
+      page_size: query.page_size
+    };
+  }
+
+  async addDeliverable(
+    freelancerId: string,
+    orderId: string,
+    input: { file_path: string; note?: string }
+  ): Promise<DeliverableRecord> {
+    this.record('addDeliverable', { freelancerId, orderId, input });
+    const order = this.orders.get(orderId);
+    if (!order || order.freelancer_id !== freelancerId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order not found');
+    }
+    if (order.status !== 'in_progress' && order.status !== 'delivered') {
+      throw new ApiError(
+        422,
+        'INVALID_TRANSITION',
+        'Deliverables require an in_progress or delivered order'
+      );
+    }
+    const deliverable = {
+      id: crypto.randomUUID(),
+      order_id: orderId,
+      file_path: input.file_path,
+      note: input.note ?? null,
+      delivered_at: new Date().toISOString()
+    };
+    this.deliverables.set(deliverable.id, deliverable);
+    return deliverable;
+  }
+}
+
+export interface FakeConversation {
+  id: string;
+  participants: string[];
+  last_message_at: string | null;
+  created_at: string;
+}
+
+export class FakeMessagingStore implements MessagingStore {
+  readonly users = new Set<string>();
+  readonly conversations = new Map<string, FakeConversation>();
+  readonly messages = new Map<string, MessageRecord>();
+  readonly notifications = new Map<string, NotificationRecord & { user_id: string }>();
+  readonly calls: Array<{ method: string; args: unknown }> = [];
+
+  private record(method: string, args: unknown): void {
+    this.calls.push({ method, args });
+  }
+
+  private conversationIdFor(a: string, b: string): string {
+    return `conv-${[a, b].sort().join('-')}`;
+  }
+
+  seedConversation(participants: [string, string]): FakeConversation {
+    const id = this.conversationIdFor(participants[0], participants[1]);
+    const conversation: FakeConversation = {
+      id,
+      participants,
+      last_message_at: null,
+      created_at: new Date().toISOString()
+    };
+    this.conversations.set(id, conversation);
+    return conversation;
+  }
+
+  seedNotification(userId: string, overrides: Partial<NotificationRecord> = {}): NotificationRecord & { user_id: string } {
+    const notification = {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      type: 'order.placed',
+      payload: {},
+      read_at: null,
+      created_at: new Date().toISOString(),
+      ...overrides
+    };
+    this.notifications.set(notification.id, notification);
+    return notification;
+  }
+
+  async startConversation(
+    userId: string,
+    otherUserId: string
+  ): Promise<{ conversation_id: string; created: boolean }> {
+    this.record('startConversation', { userId, otherUserId });
+    if (userId === otherUserId) {
+      throw new ApiError(403, 'FORBIDDEN', 'You do not have access to this resource');
+    }
+    if (!this.users.has(otherUserId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'User not found');
+    }
+    const id = this.conversationIdFor(userId, otherUserId);
+    const existing = this.conversations.get(id);
+    if (existing) {
+      return { conversation_id: id, created: false };
+    }
+    this.seedConversation([userId, otherUserId]);
+    return { conversation_id: id, created: true };
+  }
+
+  async listConversations(
+    userId: string,
+    page: number,
+    pageSize: number
+  ): Promise<{ items: ConversationListItem[]; total: number; page: number; page_size: number }> {
+    this.record('listConversations', { userId, page, pageSize });
+    const items: ConversationListItem[] = [...this.conversations.values()]
+      .filter((conversation) => conversation.participants.includes(userId))
+      .map((conversation) => {
+        const otherId = conversation.participants.find((id) => id !== userId) ?? '';
+        return {
+          id: conversation.id,
+          last_message_at: conversation.last_message_at,
+          created_at: conversation.created_at,
+          other_participant: {
+            id: otherId,
+            full_name: otherId === ALICE_ID ? 'Alice Client' : 'Bob Freelancer',
+            avatar_url: null
+          }
+        };
+      })
+      .sort((a, b) =>
+        (b.last_message_at ?? b.created_at).localeCompare(a.last_message_at ?? a.created_at)
+      );
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    page: number,
+    pageSize: number
+  ): Promise<{ items: MessageRecord[]; total: number; page: number; page_size: number } | null> {
+    this.record('listMessages', { userId, conversationId, page, pageSize });
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation || !conversation.participants.includes(userId)) {
+      return null;
+    }
+    const items = [...this.messages.values()]
+      .filter((message) => message.conversation_id === conversationId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async sendMessage(userId: string, conversationId: string, body: string): Promise<MessageRecord> {
+    this.record('sendMessage', { userId, conversationId });
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation || !conversation.participants.includes(userId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'Conversation not found');
+    }
+    const message: MessageRecord = {
+      id: crypto.randomUUID(),
+      conversation_id: conversationId,
+      sender_id: userId,
+      body,
+      created_at: new Date().toISOString()
+    };
+    this.messages.set(message.id, message);
+    conversation.last_message_at = message.created_at;
+    for (const participant of conversation.participants) {
+      if (participant !== userId) {
+        this.seedNotification(participant, {
+          type: 'message.received',
+          payload: { conversation_id: conversationId, message_id: message.id }
+        });
+      }
+    }
+    return message;
+  }
+
+  async listNotifications(
+    userId: string,
+    page: number,
+    pageSize: number
+  ): Promise<{ items: NotificationRecord[]; total: number; page: number; page_size: number }> {
+    this.record('listNotifications', { userId, page, pageSize });
+    const items = [...this.notifications.values()]
+      .filter((notification) => notification.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const from = (page - 1) * pageSize;
+    return {
+      items: items.slice(from, from + pageSize),
+      total: items.length,
+      page,
+      page_size: pageSize
+    };
+  }
+
+  async markNotificationsRead(userId: string, ids?: string[]): Promise<number> {
+    this.record('markNotificationsRead', { userId, ids });
+    let updated = 0;
+    for (const notification of this.notifications.values()) {
+      if (notification.user_id !== userId || notification.read_at) continue;
+      if (ids && ids.length > 0 && !ids.includes(notification.id)) continue;
+      notification.read_at = new Date().toISOString();
+      updated += 1;
+    }
+    return updated;
   }
 }

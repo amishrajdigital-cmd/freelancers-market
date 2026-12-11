@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { formatPrice } from '@/components/gig-card';
 import { Alert } from '@/components/ui';
@@ -55,7 +56,29 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
   const [error, setError] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<'basic' | 'standard' | 'premium'>('basic');
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle');
-  const { user } = useAuth();
+  const [ordering, setOrdering] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const router = useRouter();
+  const { user, role } = useAuth();
+
+  const placeOrder = async () => {
+    if (!data || !pkg) return;
+    setOrdering(true);
+    setOrderError(null);
+    try {
+      const result = await apiFetch<{ order: { id: string } }>('/orders', {
+        method: 'POST',
+        body: { gig_id: data.gig.id, package_id: pkg.id }
+      });
+      router.push(`/dashboard/orders/${result.order.id}`);
+    } catch (err) {
+      setOrderError(
+        err instanceof Error ? err.message : 'The order could not be placed. Please try again.'
+      );
+    } finally {
+      setOrdering(false);
+    }
+  };
 
   useEffect(() => {
     apiFetch<GigDetail>(`/gigs/${slug}`)
@@ -163,9 +186,19 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
                 </p>
               ) : user ? (
                 <div className="mt-5 space-y-2">
-                  <p className="rounded-lg bg-brand-50 px-4 py-2.5 text-center text-xs font-medium text-brand-700">
-                    Ordering is coming soon — save this listing in the meantime.
-                  </p>
+                  {orderError ? <p className="text-xs text-red-600">{orderError}</p> : null}
+                  <button
+                    type="button"
+                    disabled={ordering || role !== 'client'}
+                    onClick={() => void placeOrder()}
+                    className="w-full rounded-lg bg-brand-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {ordering
+                      ? 'Placing order…'
+                      : role === 'client'
+                        ? `Continue with ${formatPrice(pkg.price_cents)}`
+                        : 'Freelancer accounts cannot place orders'}
+                  </button>
                   <button
                     type="button"
                     className="w-full rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-600 transition hover:border-brand-300 hover:text-brand-600"
