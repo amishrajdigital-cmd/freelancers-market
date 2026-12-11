@@ -35,6 +35,39 @@ Headers: `Authorization: Bearer <supabase-access-token>`
 - Role-based guards (`requireRole`) are available to all future routes; admin-only
   endpoints will return `403` for `client`/`freelancer` roles.
 
+### Auth — `POST /auth/register`
+`{ "email", "password" (min 8), "full_name" (2–80), "role": "client"|"freelancer" }` →
+`201 { user, session?, message }`. `role: "admin"` is rejected (400); duplicate email →
+`409 EMAIL_TAKEN`; unknown fields rejected (mass-assignment protection). Strictly rate-limited.
+
+### Auth — `POST /auth/login`
+`{ "email", "password" }` → `200 { user, session, role }` (role loaded from `profiles`).
+`401 INVALID_CREDENTIALS` · `403 ACCOUNT_SUSPENDED` / `ACCOUNT_DEACTIVATED`.
+
+### Auth — `POST /auth/refresh`
+`{ "refresh_token" }` → `200 { session }`; used refresh tokens are invalidated · `401` on failure.
+
+### Auth — `POST /auth/logout` (Bearer)
+Revokes the session server-side → `204`. Idempotent.
+
+### Auth — `POST /auth/forgot-password`
+`{ "email" }` → always `200` with an identical generic message (no account enumeration).
+
+### Auth — `POST /auth/reset-password` (Bearer = token from the reset link)
+`{ "password" }` → `200` · `401` invalid/expired token.
+
+### Profiles — all require a valid Bearer token; role/status loaded from `profiles`
+
+| Endpoint | Description |
+|---|---|
+| `GET /me/profile` | Own profile + skills + education + portfolio + `completion {percent, missing}` |
+| `PUT /me/profile` | Whitelisted, role-appropriate fields (`.strict()` — protected/unknown fields → 400) |
+| `PUT /me/skills` | Freelancer only; replaces the full skill set; validates slugs (400 `UNKNOWN_SKILL`) |
+| `GET/POST /me/education`, `DELETE /me/education/:id` | Freelancer education entries; owner-scoped (IDOR-safe) |
+| `GET/POST /me/portfolio`, `DELETE /me/portfolio/:id` | Portfolio items; owner-scoped |
+| `POST /me/deactivate` | Self-deactivation → `status='deactivated'`, all access blocked with `403` |
+| `GET /freelancers/:id` | **Public** freelancer profile view (no auth); clients/unknown → 404 |
+
 ## Cross-cutting behavior
 
 - Rate limiting: general budget per IP on `/api/v1` (draft-7 `RateLimit` headers);

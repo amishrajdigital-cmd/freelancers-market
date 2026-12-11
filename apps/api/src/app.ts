@@ -1,52 +1,90 @@
 import cors from 'cors';
-import express, { type Express, type RequestHandler } from 'express';
+import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { ApiError } from './lib/errors';
 import { logger } from './lib/logger';
 import {
-  createLoadProfileRole,
+  createLoadProfile,
   createRequireAuth,
-  type ProfileRoleFetcher,
+  supabaseTokenVerifier,
+  type AuthedRequest,
+  type ProfileFetcher,
   type TokenVerifier
 } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
-import { createGeneralLimiter } from './middleware/rateLimit';
+import { createAuthLimiter, createGeneralLimiter } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
-import { getSupabaseAdmin, isSupabaseConfigured } from './lib/supabase';
-import { supabaseProfileRoleFetcher, supabaseTokenVerifier } from './middleware/auth';
+import { getSupabaseAdmin, getSupabaseAnon, isSupabaseConfigured } from './lib/supabase';
+import { SupabaseAuthApi, type AuthApi } from './services/auth';
+import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
+import { createAuthRouter } from './routes/auth';
+import { createProfileRouter } from './routes/profiles';
 import { healthRouter } from './routes/health';
-import { meHandler } from './routes/me';
 
 export interface AppOptions {
   verifyToken?: TokenVerifier;
-  fetchProfileRole?: ProfileRoleFetcher;
+  fetchProfile?: ProfileFetcher;
+  authApi?: AuthApi;
+  profileStore?: ProfileStore;
 }
 
-function defaultTokenVerifier(): TokenVerifier {
+function defaultAuthApi(): AuthApi {
   if (isSupabaseConfigured()) {
-    return supabaseTokenVerifier(getSupabaseAdmin());
+    return new SupabaseAuthApi(getSupabaseAnon(), getSupabaseAdmin());
   }
-  return async () => {
+  return failClosedAuth();
+}
+
+function defaultProfileStore(): ProfileStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseProfileStore(getSupabaseAdmin());
+  }
+  return failClosedProfileStore();
+}
+
+function failClosedAuth(): AuthApi {
+  const blocked = async () => {
     throw new ApiError(
       503,
       'AUTH_NOT_CONFIGURED',
       'Authentication is not configured on this environment'
     );
   };
+  return {
+    register: blocked,
+    login: blocked,
+    refreshSession: blocked,
+    sendPasswordReset: async () => undefined,
+    verifyResetToken: blocked,
+    updatePassword: blocked,
+    signOut: async () => undefined
+  };
 }
 
-function defaultProfileRoleFetcher(): ProfileRoleFetcher {
-  if (isSupabaseConfigured()) {
-    return supabaseProfileRoleFetcher(getSupabaseAdmin());
-  }
-  return async () => {
-    throw new ApiError(
+function failClosedProfileStore(): ProfileStore {
+  const blocked = () =>
+    new ApiError(
       503,
       'SUPABASE_NOT_CONFIGURED',
       'Supabase credentials are not configured on this environment'
     );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    getProfile: blockedRecord,
+    updateProfile: blockedRecord,
+    setStatus: blockedRecord,
+    listSkills: blockedRecord,
+    replaceSkills: blockedRecord,
+    listEducation: blockedRecord,
+    createEducation: blockedRecord,
+    deleteEducation: blockedRecord,
+    listPortfolio: blockedRecord,
+    createPortfolio: blockedRecord,
+    deletePortfolio: blockedRecord
   };
 }
 
@@ -69,17 +107,52 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(requestLogger);
 
-  const limiter = createGeneralLimiter();
-  app.use('/api/v1', limiter as unknown as RequestHandler);
+  const profileStore = options.profileStore ?? defaultProfileStore();
+  const authApi = options.authApi ?? defaultAuthApi();
 
+  const verifyToken: TokenVerifier =
+    options.verifyToken ??
+    (isSupabaseConfigured()
+      ? supabaseTokenVerifier(getSupabaseAdmin())
+      : async () => {
+          throw new ApiError(
+            503,
+            'AUTH_NOT_CONFIGURED',
+            'Authentication is not configured on this environment'
+          );
+        });
+
+  const fetchProfile: ProfileFetcher =
+    options.fetchProfile ??
+    (async (userId) => {
+      const profile = await profileStore.getProfile(userId);
+      return profile ? { role: profile.role, status: profile.status } : null;
+    });
+
+  const requireAuth = createRequireAuth(verifyToken);
+  const loadProfile = createLoadProfile(fetchProfile);
+
+  const generalLimiter = createGeneralLimiter();
+  const authLimiter = createAuthLimiter();
+
+  app.use('/api/v1', generalLimiter);
   app.use('/api/v1', healthRouter);
 
-  const requireAuth = createRequireAuth(options.verifyToken ?? defaultTokenVerifier());
-  const loadProfileRole = createLoadProfileRole(
-    options.fetchProfileRole ?? defaultProfileRoleFetcher()
-  );
+  app.use('/api/v1/auth', authLimiter, createAuthRouter({ authApi, profileStore }));
 
-  app.get('/api/v1/me', requireAuth, loadProfileRole, meHandler);
+  app.get('/api/v1/me', requireAuth, loadProfile, (req, res) => {
+    const authed = req as AuthedRequest;
+    res.status(200).json({
+      user: authed.user,
+      role: authed.profile?.role,
+      status: authed.profile?.status
+    });
+  });
+
+  app.use(
+    '/api/v1',
+    createProfileRouter({ profileStore, requireAuth, loadProfile })
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -4,8 +4,8 @@
 
 | Suite | Command | Scope | Status |
 |---|---|---|---|
-| DB security & RLS | `supabase/tests/run.sh` | 43 assertions across all migrations; impersonates client/freelancer/admin/unauthenticated + service_role | ✅ 43/43 |
-| API unit/integration | `npm run test --workspace @fm/api` | vitest + supertest: health, error shapes, security headers, CORS, auth middleware chain (401/403/200/404), rate limiting 429 | ✅ 13/13 |
+| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | 51 assertions across all 5 migrations; impersonates client/freelancer/admin/unauthenticated + service_role; includes signup role-sanitization and account-status checks | ✅ 51/51 |
+| API unit/integration | `npm run test --workspace @fm/api` | vitest + supertest with in-memory ports: health, CORS, headers, rate limiting, full auth flows (register/login/refresh/logout/forgot/reset, status blocks), profile ownership/IDOR, validation, completion | ✅ 49/49 |
 | Lint | `npm run lint` | ESLint (typescript-eslint) monorepo-wide | ✅ |
 | Typecheck | `npm run typecheck` | tsc for api + web | ✅ |
 | Builds | `npm run build` | Next.js production build (8 routes) + API tsc build | ✅ |

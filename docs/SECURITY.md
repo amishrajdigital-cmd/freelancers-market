@@ -13,7 +13,10 @@ Release-blocking requirements and their current state.
 - **Reviews** restricted to participants of completed orders, one per author.
 - **Proposal state machine** policy-enforced (freelancer: withdraw only; client:
   accept/reject only).
-- **Executable policy test suite**: `supabase/tests/run.sh` — 43 assertions
+- **Signup role sanitization**: `handle_new_user()` SECURITY DEFINER trigger accepts only `freelancer` from untrusted signup metadata; every other value (including `admin`) becomes `client` — verified by DB tests.
+- **Account status enforcement**: `profiles.status` (active/suspended/deactivated) checked in auth middleware and at login; deactivated accounts get `403 ACCOUNT_DEACTIVATED`; `status` is not user-writable (column grants).
+- **No account enumeration**: forgot-password always returns an identical generic response; registration conflicts return 409 (accepted tradeoff, documented).
+- **Executable policy test suite**: `supabase/tests/run.sh` — 51 assertions
   impersonating client/freelancer/admin/unauthenticated identities. CI-runnable.
 - **API hardening**: helmet, CORS allow-list, general + auth rate limits, JSON error
   mapping, Zod-validated env (production fails fast without Supabase keys), pino logs
@@ -26,7 +29,7 @@ Release-blocking requirements and their current state.
 
 | Control | Phase | Notes |
 |---|---|---|
-| Account rate limits wired to auth routes | 3 | limiter shipped, routes pending |
+| Account rate limits wired to auth routes | 3 ✅ | strict limiter on `/auth/*` |
 | File upload validation (type/size allow-list, private buckets, signed URLs) | 3+ | Storage schema-ready |
 | Webhook HMAC verification + idempotency | 8 | Razorpay `x-razorpay-signature`, unique `provider_ref` |
 | Security headers/CSP refinement, dependency scanning (gitleaks, audit) | ongoing | to be added to CI |
