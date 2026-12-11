@@ -10,5 +10,27 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': 'error'
     }
+  },
+  {
+    files: ['js/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        URLSearchParams: 'readonly',
+        localStorage: 'readonly',
+        FREELANCERS: 'writable',
+        CATEGORIES: 'writable'
+      }
+    }
+  },
+  {
+    files: ['js/data.js'],
+    rules: {
+      'no-redeclare': 'off',
+      '@typescript-eslint/no-unused-vars': 'off'
+    }
   }
 );
