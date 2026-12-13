@@ -44,6 +44,9 @@ const LINKS: Record<'client' | 'freelancer', { href: string; label: string; desc
   client: [
     { href: '/projects/new', label: 'Post a project', description: 'Describe the work and receive proposals' },
     { href: '/dashboard/projects', label: 'My projects', description: 'Track proposals and hire freelancers' },
+    { href: '/dashboard/orders', label: 'My orders', description: 'Track services you ordered and their deliveries' },
+    { href: '/dashboard/messages', label: 'Messages', description: 'Chat with freelancers about your work' },
+    { href: '/dashboard/notifications', label: 'Notifications', description: 'Order updates and new messages' },
     { href: '/settings/profile', label: 'Profile settings', description: 'Company details, location and website' },
     { href: '/gigs', label: 'Explore services', description: 'Find freelancers for your next project' },
     { href: '/saved', label: 'Saved items', description: 'Services and freelancers you bookmarked' },
@@ -53,6 +56,9 @@ const LINKS: Record<'client' | 'freelancer', { href: string; label: string; desc
     { href: '/projects', label: 'Find projects', description: 'Browse open briefs and submit proposals' },
     { href: '/dashboard/proposals', label: 'My proposals', description: 'Track your bids and withdraw pending ones' },
     { href: '/dashboard/gigs', label: 'My services', description: 'Create, publish and manage your listings' },
+    { href: '/dashboard/orders', label: 'Orders for you', description: 'Incoming orders and deliveries' },
+    { href: '/dashboard/messages', label: 'Messages', description: 'Chat with clients about your work' },
+    { href: '/dashboard/notifications', label: 'Notifications', description: 'Order updates and new messages' },
     { href: '/settings/profile', label: 'Profile settings', description: 'Skills, rates, education, portfolio' },
     { href: '/saved', label: 'Saved items', description: 'Services and freelancers you bookmarked' },
     { href: '/onboarding', label: 'Complete onboarding', description: 'Finish your freelancer profile' }
