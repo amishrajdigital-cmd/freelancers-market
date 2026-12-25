@@ -25,12 +25,14 @@ import { SupabaseOrderStore, type OrderStore } from './services/orders';
 import { SupabaseProjectStore, type ProjectStore } from './services/projects';
 import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
 import { createAdminRouter } from './routes/admin';
+import { SupabaseTrustStore, type TrustStore } from './services/trust';
 import { createAuthRouter } from './routes/auth';
 import { createGigRouter } from './routes/gigs';
 import { createMessagingRouter } from './routes/messaging';
 import { createOrderRouter } from './routes/orders';
 import { createProfileRouter } from './routes/profiles';
 import { createProjectRouter } from './routes/projects';
+import { createTrustRouter } from './routes/trust';
 import { healthRouter } from './routes/health';
 
 export interface AppOptions {
@@ -43,6 +45,7 @@ export interface AppOptions {
   projectStore?: ProjectStore;
   orderStore?: OrderStore;
   messagingStore?: MessagingStore;
+  trustStore?: TrustStore;
 }
 
 function defaultAdminStore(): AdminStore {
@@ -110,6 +113,39 @@ function defaultMessagingStore(): MessagingStore {
     return new SupabaseMessagingStore(getSupabaseAdmin());
   }
   return failClosedMessagingStore();
+}
+
+function defaultTrustStore(): TrustStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseTrustStore(getSupabaseAdmin());
+  }
+  return failClosedTrustStore();
+}
+
+function failClosedTrustStore(): TrustStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    createReview: blockedRecord,
+    listReviewsForOrder: blockedRecord,
+    openDispute: blockedRecord,
+    listDisputesForOrder: blockedRecord,
+    addDisputeEvidence: blockedRecord,
+    createReport: blockedRecord,
+    listOwnReports: blockedRecord,
+    listAdminReports: blockedRecord,
+    moderateReport: blockedRecord,
+    listAdminDisputes: blockedRecord,
+    resolveDispute: blockedRecord,
+    removeReview: blockedRecord
+  };
 }
 
 function failClosedOrderStore(): OrderStore {
@@ -294,6 +330,7 @@ export function createApp(options: AppOptions = {}): Express {
   const projectStore = options.projectStore ?? defaultProjectStore();
   const orderStore = options.orderStore ?? defaultOrderStore();
   const messagingStore = options.messagingStore ?? defaultMessagingStore();
+  const trustStore = options.trustStore ?? defaultTrustStore();
   const authApi = options.authApi ?? defaultAuthApi();
 
   const verifyToken: TokenVerifier =
@@ -374,6 +411,10 @@ export function createApp(options: AppOptions = {}): Express {
     createMessagingRouter({ messagingStore, requireAuth, loadProfile, writeLimiter })
   );
 
+  app.use(
+    '/api/v1',
+    createTrustRouter({ trustStore, requireAuth, loadProfile, writeLimiter })
+  );
   app.use(
     '/api/v1',
     createAdminRouter({ adminStore, requireAuth, loadProfile, writeLimiter })

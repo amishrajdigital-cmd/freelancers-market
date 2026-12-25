@@ -139,6 +139,26 @@ through privileged RPCs (migration 0012).
 | `GET /admin/metrics` | admin | Platform counts for users, gigs, projects, orders, reviews and open trust items |
 | `GET /admin/audit-logs?action=&entity_type=&page=&page_size=` | admin | Audit events newest first |
 
+## Reviews, disputes & trust & safety (Phase 7)
+
+Writes go through privileged RPCs (migration 0011); non-participants always receive
+404. Admin routes require an active `admin` profile.
+
+| Endpoint | Actor | Behavior |
+|---|---|---|
+| `POST /orders/:id/reviews` | order participant | Body `{ rating (1–5), comment? }`; completed orders only; one review per author per order → 409 on duplicates |
+| `GET /orders/:id/reviews` | participant | Reviews for the order, oldest first |
+| `POST /orders/:id/disputes` | participant | Body `{ reason (10–5000) }`; in-progress/delivered orders only; marks the order `disputed`; one active dispute per order |
+| `GET /orders/:id/disputes` | participant | Disputes for the order with evidence |
+| `POST /disputes/:id/evidence` | participant | Body `{ file_path, note? }`; active disputes only |
+| `POST /reports` | any active user | Body `{ entity_type, entity_id, reason (3–500), details? }`; `entity_type ∈ gig\|project\|review\|user\|message`; unknown entities → 404 |
+| `GET /me/reports?status=&page=&page_size=` | any active user | Own reports, newest first |
+| `GET /admin/reports?status=&page=&page_size=` | admin | Moderation queue of all reports |
+| `POST /admin/reports/:id/moderate` | admin | Body `{ status: reviewing\|actioned\|dismissed }`; terminal reports cannot be reopened |
+| `GET /admin/disputes?status=&page=&page_size=` | admin | Dispute queue, newest first |
+| `POST /admin/disputes/:id/resolve` | admin | Body `{ outcome: resolved\|rejected, resolution? }`; `resolved` completes the order, `rejected` restores its pre-dispute status |
+| `POST /admin/reviews/:id/remove` | admin | Body `{ reason? }`; removes the review and refreshes gig rating aggregates |
+
 ## Cross-cutting behavior
 
 - Rate limiting: general budget per IP on `/api/v1` (draft-7 `RateLimit` headers);
@@ -154,8 +174,8 @@ through privileged RPCs (migration 0012).
 | 4 | ✅ Delivered — see "Marketplace — gigs" above |
 | 5 | ✅ Delivered — projects CRUD, proposals, saved freelancers (implemented in PR #7) |
 | 6 | ✅ Delivered — see "Orders" and "Messaging & notifications" above |
-| 7 | reviews, reports, disputes + evidence |
+| 7 | ✅ Delivered — see "Reviews, disputes & trust & safety" above |
 | 8 | Razorpay order create, webhook (HMAC-verified, idempotent), refunds, payouts |
-| 9 | ✅ Delivered — admin users, metrics and audit logs above (moderation queues remain phase-gated with Phase 7) |
+| 9 | ✅ Delivered in open PR #12 — admin users, metrics and audit logs above |
 
 Endpoint behaviors are documented here as each phase lands — never before.

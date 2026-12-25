@@ -1027,10 +1027,87 @@ select tests.assert_error(
   format('select public.save_freelancer(%L, %L)', :'alice_id', :'dave_id'),
   'P9: only active freelancers can be saved');
 
--- ═════════════════════════ P12: admin users, metrics & audit logs ═════════════════════════
+-- ═════════════════════════ P11: reviews, disputes, reports, moderation ═════════════════════════
 
 reset role;
 set role service_role;
+
+select public.create_review(:'bob_id', :'order1_id', 5, 'Bob left a review for the completed order.');
+select tests.assert_query_count(
+  format('select count(*) from public.reviews where order_id = %L and author_id = %L', :'order1_id', :'bob_id'),
+  1, 'P11: create_review inserts a review for a completed order participant');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 4, %L)', :'bob_id', :'order1_id', 'Duplicate review must fail.'),
+  'P11: create_review rejects a duplicate review');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 5, %L)', :'carol_id', :'order1_id', 'Non-participant review must fail.'),
+  'P11: create_review rejects non-participants');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 5, %L)', :'alice_id', :'order2_id', 'Review on an incomplete order must fail.'),
+  'P11: create_review requires a completed order');
+
+select public.open_dispute(:'alice_id', :'order2_id', 'The freelancer missed the agreed milestone.');
+select tests.assert_query_count(
+  format('select count(*) from public.orders where id = %L and status = %L', :'order2_id', 'disputed'),
+  1, 'P11: open_dispute marks the order disputed');
+select tests.assert_error(
+  format('select public.open_dispute(%L, %L, %L)', :'carol_id', :'order2_id', 'A duplicate active dispute must fail.'),
+  'P11: open_dispute rejects a second active dispute');
+select public.add_dispute_evidence(
+  :'alice_id',
+  (select id from public.disputes where order_id = :'order2_id'),
+  'evidence/notes.txt',
+  'Screenshot of the missed milestone');
+select tests.assert_query_count(
+  format('select count(*) from public.dispute_evidence e join public.disputes d on d.id = e.dispute_id where d.order_id = %L', :'order2_id'),
+  1, 'P11: add_dispute_evidence inserts evidence for a participant');
+select tests.assert_error(
+  format('select public.resolve_dispute(%L, (select id from public.disputes where order_id = %L), %L, %L)',
+    :'alice_id', :'order2_id', 'resolved', 'Non-admin resolution must fail.'),
+  'P11: resolve_dispute requires an admin');
+select public.resolve_dispute(
+  :'dave_id',
+  (select id from public.disputes where order_id = :'order2_id'),
+  'rejected',
+  'Insufficient evidence to rule for either party');
+select tests.assert_query_count(
+  format('select count(*) from public.orders where id = %L and status = %L', :'order2_id', 'in_progress'),
+  1, 'P11: rejecting a dispute restores the previous order status');
+
+select public.create_report(:'alice_id', 'project', :'proj1_id', 'Spammy listing', 'Requesting moderation review.');
+select tests.assert_query_count(
+  format('select count(*) from public.reports where reporter_id = %L and entity_type = %L and entity_id = %L',
+    :'alice_id', 'project', :'proj1_id'),
+  1, 'P11: create_report inserts an open report');
+select tests.assert_error(
+  format('select public.create_report(%L, %L, %L, %L, %L)',
+    :'alice_id', 'gig', '99999999-0000-0000-0000-000000000001', 'Missing entity', 'Must fail.'),
+  'P11: create_report rejects unknown entities');
+select tests.assert_error(
+  format('select public.moderate_report(%L, (select id from public.reports where reporter_id = %L and entity_type = %L limit 1), %L)',
+    :'alice_id', :'alice_id', 'project', 'actioned'),
+  'P11: moderate_report requires an admin');
+select public.moderate_report(
+  :'dave_id',
+  (select id from public.reports where reporter_id = :'alice_id' and entity_type = 'project' limit 1),
+  'actioned');
+select tests.assert_query_count(
+  format('select count(*) from public.reports where status = %L and resolved_by = %L', 'actioned', :'dave_id'),
+  1, 'P11: moderate_report records the admin resolution');
+
+select tests.assert_error(
+  format('select public.remove_review(%L, (select id from public.reviews where author_id = %L limit 1), %L)',
+    :'alice_id', :'bob_id', 'Non-admin removal must fail.'),
+  'P11: remove_review requires an admin');
+select public.remove_review(
+  :'dave_id',
+  (select id from public.reviews where author_id = :'bob_id' limit 1),
+  'Removed by moderation');
+select tests.assert_query_count(
+  format('select review_count from public.gigs where id = %L', :'gig1_id'),
+  2, 'P11: remove_review refreshes the gig rating aggregate');
+
+-- ═════════════════════════ P12: admin users, metrics & audit logs ═════════════════════════
 
 select tests.assert_error(
   format('select public.admin_update_user(%L, %L, %L, %L, %L)',
@@ -1070,6 +1147,133 @@ select tests.assert_true(
   (public.admin_metrics(:'dave_id') -> 'users' ->> 'total')::int =
     (select count(*) from public.profiles),
   'P12: admin_metrics user total matches profiles');
+
+-- ═════════════════════════ P13: direct-Supabase authorization hardening ═════════════════════════
+
+select public.admin_update_user(:'dave_id', :'bob_id', 'freelancer', 'active', null);
+
+set request.jwt.claim.sub = :'alice_id';
+set role authenticated;
+select tests.assert_rowcount(
+  'insert into public.projects (client_id, title, slug, description) values ' ||
+  format('(%L, %L, %L, %L)',
+    :'alice_id', 'Phase 13 client project', 'phase13-client-project',
+    'A client-created project used to verify that safe direct content writes remain available.'),
+  1, 'P13: active client can create an open project directly');
+select tests.assert_rowcount(
+  format('update public.projects set title = %L where slug = %L',
+    'Phase 13 updated client project', 'phase13-client-project'),
+  1, 'P13: client can update editable project content');
+select tests.assert_rowcount(
+  format('insert into public.project_skills (project_id, skill_id) values ' ||
+    '((select id from public.projects where slug = %L), %L)',
+    'phase13-client-project', :'skill1_id'),
+  1, 'P13: active client can manage project skills');
+select tests.assert_error(
+  format('update public.projects set status = %L where slug = %L',
+    'in_progress', 'phase13-client-project'),
+  'P13: client cannot bypass the project status RPC');
+select tests.assert_error(
+  format('insert into public.projects (client_id, title, slug, description, status) values (%L, %L, %L, %L, %L)',
+    :'alice_id', 'Phase 13 forced status', 'phase13-forced-status',
+    'A project insert cannot bypass the guarded project state machine.', 'in_progress'),
+  'P13: client cannot set an initial project status directly');
+select tests.assert_error(
+  format('update public.projects set hired_freelancer_id = %L where slug = %L',
+    :'bob_id', 'phase13-client-project'),
+  'P13: client cannot bypass the proposal hiring handoff');
+select tests.assert_error(
+  format('insert into public.proposals (project_id, freelancer_id, cover_letter, bid_cents) ' ||
+    'values ((select id from public.projects where slug = %L), %L, %L, 10000)',
+    'phase13-client-project', :'alice_id',
+    'A client cannot insert a proposal because only an active freelancer may apply.'),
+  'P13: client cannot create a proposal');
+
+reset role;
+set request.jwt.claim.sub = :'bob_id';
+set role authenticated;
+select tests.assert_error(
+  format('insert into public.projects (client_id, title, slug, description) values (%L, %L, %L, %L)',
+    :'bob_id', 'Freelancer project attempt', 'phase13-freelancer-project',
+    'A freelancer cannot create a client project even when ownership matches their account.'),
+  'P13: freelancer cannot create a project');
+select tests.assert_rowcount(
+  format('insert into public.proposals (project_id, freelancer_id, cover_letter, bid_cents) ' ||
+    'values ((select id from public.projects where slug = %L), %L, %L, 10000)',
+    'phase13-client-project', :'bob_id',
+    'An active freelancer can apply to an open client project through the safe RLS policy.'),
+  1, 'P13: active freelancer can submit a pending proposal');
+
+reset role;
+set role service_role;
+select public.create_project(:'alice_id',
+  '{"title":"Phase 13 closed project","description":"A project closed through the privileged status transition used to validate RLS proposal eligibility."}'::jsonb);
+select public.set_project_status(
+  :'alice_id',
+  (select id from public.projects where slug = 'phase-13-closed-project'),
+  'closed',
+  null
+);
+
+reset role;
+set request.jwt.claim.sub = :'bob_id';
+set role authenticated;
+select tests.assert_error(
+  format('insert into public.proposals (project_id, freelancer_id, cover_letter, bid_cents) ' ||
+    'values ((select id from public.projects where slug = %L), %L, %L, 10000)',
+    'phase-13-closed-project', :'bob_id',
+    'An active freelancer cannot apply after a client closes the project.'),
+  'P13: freelancer cannot apply to a closed project');
+
+reset role;
+set role service_role;
+select public.admin_update_user(:'dave_id', :'alice_id', null, 'suspended', null);
+
+reset role;
+set request.jwt.claim.sub = :'alice_id';
+set role authenticated;
+select tests.assert_error(
+  format('insert into public.projects (client_id, title, slug, description) values (%L, %L, %L, %L)',
+    :'alice_id', 'Suspended client project', 'phase13-suspended-project',
+    'A suspended client cannot create a project directly through Supabase.'),
+  'P13: suspended client cannot create a project');
+select tests.assert_rowcount(
+  format('update public.projects set title = %L where slug = %L',
+    'Suspended client edit attempt', 'phase13-client-project'),
+  0, 'P13: suspended client cannot update project content');
+
+reset role;
+set role service_role;
+select public.admin_update_user(:'dave_id', :'alice_id', null, 'active', null);
+
+reset role;
+set request.jwt.claim.sub = :'carol_id';
+set role authenticated;
+select tests.assert_rowcount(
+  format('update public.profiles set headline = %L where id = %L',
+    'Suspended account update attempt', :'carol_id'),
+  0, 'P13: suspended user cannot update their profile');
+
+reset role;
+set role service_role;
+select public.admin_update_user(:'dave_id', :'bob_id', null, 'deactivated', null);
+
+reset role;
+set request.jwt.claim.sub = :'bob_id';
+set role authenticated;
+select tests.assert_rowcount(
+  format('update public.profiles set headline = %L where id = %L',
+    'Deactivated account update attempt', :'bob_id'),
+  0, 'P13: deactivated user cannot update their profile');
+
+reset role;
+set request.jwt.claim.sub = :'alice_id';
+set role authenticated;
+select tests.assert_error(
+  format('insert into public.dispute_evidence (dispute_id, uploaded_by, file_path) ' ||
+    'values ((select id from public.disputes where order_id = %L), %L, %L)',
+    :'order2_id', :'alice_id', 'evidence/late-note.txt'),
+  'P13: participant cannot add evidence to a resolved dispute');
 
 reset role;
 

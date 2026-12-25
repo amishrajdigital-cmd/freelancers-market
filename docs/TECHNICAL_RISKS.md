@@ -51,12 +51,12 @@ test suite in `supabase/tests/` (34 assertions; run with `supabase/tests/run.sh`
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| profiles | public | none (trigger only) | own row, granted columns; service role | none |
+| profiles | public | none (trigger only) | active own row, granted columns; service role | none |
 | categories / skills | public | service role only | service role only | none |
 | freelancer_skills | public | own | own | own |
 | gigs | active/owner/admin | owner (draft/active) | owner, granted columns; admin | admin |
-| projects | open/owner/admin | owner (client) | owner (client), `client_id` pinned by check | none |
-| proposals | participants/admin | freelancer, `pending` only | freelancer (`pending↔withdrawn`), client (`accepted/rejected`), status column only | none |
+| projects | open/owner/admin | active client only | active client, content columns only; state/hiring through RPC | none |
+| proposals | participants/admin | active freelancer, `pending`, open project | active freelancer (`pending↔withdrawn`), status column only | none |
 | orders / payments / disputes | participants/admin | service role only | service role only | none |
 | order_deliverables | participants/admin | service role only | service role only | none |
 | reviews | public | participant of completed order | none (immutable) | none |
@@ -67,7 +67,7 @@ test suite in `supabase/tests/` (34 assertions; run with `supabase/tests/run.sh`
 | gig_packages | gig-visible (active/owner/admin) | gig owner | gig owner | gig owner |
 | payouts | own (freelancer) / admin | service role only | service role only | none |
 | refunds | order participants / admin | service role only | service role only | none |
-| dispute_evidence | dispute participants / admin | dispute participants | service role only | none |
+| dispute_evidence | dispute participants / admin | active participants on active disputes | service role only | none |
 | saved_gigs / saved_freelancers | own | own | own | own |
 | reports | own (reporter) / admin | authenticated (status open only) | admin only | none |
 
@@ -75,6 +75,10 @@ Residual notes: (1) DELETE access is intentionally absent everywhere except
 `freelancer_skills` and admin-on-gigs — soft-delete/status transitions are the API's job;
 (2) the audit relies on RLS + grants under the direct-Supabase-SDK path; the Express API
 remains the primary write path (defense in depth, R5).
+
+Migration 0013 enforces these active-account and workflow boundaries and adds
+regression assertions for the direct-Supabase paths identified during Phase 7/9
+integration.
 
 ## Phase 4 residuals (marketplace)
 

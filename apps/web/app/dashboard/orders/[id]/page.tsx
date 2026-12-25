@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { RequireAuth } from '@/components/require-auth';
+import { OrderTrust } from '@/components/order-trust';
 import { Alert } from '@/components/ui';
 import {
   ORDER_STATUS_LABELS,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/orders';
 
 interface ActionDefinition {
-  action: 'start' | 'deliver' | 'accept' | 'cancel' | 'dispute';
+  action: 'start' | 'deliver' | 'accept' | 'cancel';
   label: string;
   roles: ('client' | 'freelancer')[];
   from: OrderStatus[];
@@ -27,8 +28,7 @@ const ACTIONS: ActionDefinition[] = [
   { action: 'start', label: 'Start order', roles: ['client'], from: ['pending'], tone: 'primary' },
   { action: 'deliver', label: 'Mark as delivered', roles: ['freelancer'], from: ['in_progress'], tone: 'primary' },
   { action: 'accept', label: 'Accept delivery', roles: ['client'], from: ['delivered'], tone: 'primary' },
-  { action: 'cancel', label: 'Cancel order', roles: ['client', 'freelancer'], from: ['pending', 'in_progress'], tone: 'danger' },
-  { action: 'dispute', label: 'Open a dispute', roles: ['client', 'freelancer'], from: ['in_progress', 'delivered'], tone: 'danger' }
+  { action: 'cancel', label: 'Cancel order', roles: ['client', 'freelancer'], from: ['pending', 'in_progress'], tone: 'danger' }
 ];
 
 const TIMELINE: { label: string; field: 'created_at' | 'started_at' | 'delivered_at' | 'completed_at' }[] = [
@@ -39,7 +39,7 @@ const TIMELINE: { label: string; field: 'created_at' | 'started_at' | 'delivered
 ];
 
 function OrderDetailContent({ orderId }: { orderId: string }) {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -254,6 +254,8 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
           </form>
         ) : null}
       </section>
+
+      <OrderTrust orderId={orderId} orderStatus={order.status} userId={user?.id ?? ''} />
     </main>
   );
 }
