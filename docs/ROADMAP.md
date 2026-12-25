@@ -8,7 +8,7 @@ of Phase 7. Changes reach `main` only through approved merges.
 | PR | Phase | Status |
 |---|---|---|
 | #11 | 7 — Reviews, disputes, reports and moderation | Open; CI green on the reviewed head |
-| #12 | 9 — Admin users, metrics and audit logs | Open; combined with Phase 7 and validated locally; updated-head CI pending |
+| #12 | 9 — Admin users, metrics and audit logs | Open; combined with Phase 7; local and updated-head CI checks green |
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -21,7 +21,7 @@ of Phase 7. Changes reach `main` only through approved merges.
 | 6 — Orders & messaging | Order lifecycle with locking, deliverables, conversations, notifications | ✅ Completed and tested at API level (migration 0010: 5 privileged RPCs with row locks + optimistic concurrency and counterparty notifications; 5 API route groups; 185/185 API tests including the 43 new order/messaging tests; UI: order list + detail with lifecycle actions + deliverables, conversations, notifications, gig ordering flow). **Live behavior unverified** until Supabase credentials exist |
 | 7 — Reviews & trust | Ratings, reports, disputes + evidence, admin moderation (migration 0011 RPCs, API routes, order UI + admin queue) | ✅ Implemented in open PR #11; included in the locally validated Phase 7/9 integration (API 215/215; DB 197/197); **live behavior unverified** until Supabase credentials exist |
 | 8 — Payments | Razorpay integration (test mode → live), webhooks, refunds, payouts | ⛔ Blocked: requires a Razorpay account, credentials and Route eligibility verification; no payment implementation exists yet |
-| 9 — Admin & analytics | Admin user management (role/status/verification), platform metrics, audit logs, admin dashboard | ✅ Implemented in open PR #12; migration 0012 follows Phase 7 because it reads Phase 7 tables. Combined API, DB security, lint, typecheck and build checks pass locally; updated-head CI pending. **Live behavior unverified** until Supabase credentials exist |
+| 9 — Admin & analytics | Admin user management (role/status/verification), platform metrics, audit logs, admin dashboard | ✅ Implemented in open PR #12; migration 0012 follows Phase 7 because it reads Phase 7 tables. Combined API, DB security, lint, typecheck and build checks pass locally and in updated-head CI. **Live behavior unverified** until Supabase credentials exist |
 | 10 — UI/UX & performance | Full responsive design system, a11y, SEO, sitemaps | ⏳ Partial: landing, brand system, marketplace pages done |
 | 11 — Final QA & launch | E2E suite, security audit, deployment runbooks | ⏳ Not started |
 
