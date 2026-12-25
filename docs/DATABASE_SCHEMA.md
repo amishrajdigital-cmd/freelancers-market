@@ -1,7 +1,7 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006, `project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migration 0010 adds no tables — it adds the orders/messaging API surface (privileged RPCs below). All
+**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006, `project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migrations 0010 and 0012 add no tables — they add the orders/messaging and admin/analytics RPC surfaces (below). All
 tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
@@ -90,6 +90,20 @@ Non-participants receive `ORDER_NOT_FOUND` / `CONVERSATION_NOT_FOUND` (existence
 not leaked). Error mapping lives in `apps/api/src/services/orders.ts`
 (`mapOrderRpcError`) and `apps/api/src/services/messaging.ts`
 (`mapMessagingRpcError`).
+
+## Privileged RPCs (migration 0012 — admin & analytics)
+
+Same hardening pattern as 0010 (`SECURITY DEFINER`, `search_path = ''`, `EXECUTE`
+granted to `service_role` only). Migration 0012 adds no tables.
+
+| RPC | Purpose | Guarantees |
+|---|---|---|
+| `admin_update_user(p_admin, p_user, p_role, p_status, p_is_verified)` | Admin user management | Active admin only; at least one field required; row lock; admins cannot demote/deactivate themselves or remove the last active admin; writes an `admin.user_updated` audit log with before/after details |
+| `admin_metrics(p_admin)` | Platform metrics | Active admin only; returns user, gig, project, order, review and open trust-item counts |
+
+Admin profile and audit-log listing use the service-role client with the same admin
+route guard (`apps/api/src/routes/admin.ts`). Error mapping lives in
+`apps/api/src/services/admin.ts` (`mapAdminRpcError`).
 
 ## Indexes added in 0006
 

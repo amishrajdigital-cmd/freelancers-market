@@ -25,7 +25,7 @@ merges. The PR stack was sequential (#1→main, #2→#1's branch, …); later ph
 | 6 — Orders & messaging | Order lifecycle with locking, deliverables, conversations, notifications | ✅ Completed and tested at API level (migration 0010: 5 privileged RPCs with row locks + optimistic concurrency and counterparty notifications; 5 API routes groups; 185/185 API tests including the 43 new order/messaging tests; UI: order list + detail with lifecycle actions + deliverables, conversations, notifications, gig ordering flow). **Live behavior unverified** until Supabase credentials exist; DB security suite not yet extended for 0010 (needs local Postgres) |
 | 7 — Reviews & trust | Ratings, reports, disputes, moderation | ⏳ Not started (schema + policies ready) |
 | 8 — Payments | Razorpay integration (test mode → live), webhooks, refunds, payouts | ⛔ Blocked by external dependency: Razorpay account + Route eligibility verification |
-| 9 — Admin & analytics | Admin dashboard, audit logs, metrics | ⏳ Not started |
+| 9 — Admin & analytics | Admin user management (role/status/verification), platform metrics, audit logs, admin dashboard | ✅ Completed and tested at API level (11 new API tests; 196/196 overall; lint/typecheck/build green). DB security suite extended for 0012 (execution requires local Postgres); **live behavior unverified** until Supabase credentials exist |
 | 10 — UI/UX & performance | Full responsive design system, a11y, SEO, sitemaps | ⏳ Partial: landing, brand system, marketplace pages done |
 | 11 — Final QA & launch | E2E suite, security audit, deployment runbooks | ⏳ Not started |
 

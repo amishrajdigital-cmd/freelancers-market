@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch, clearSession, getAccessToken, storeSession, type SessionTokens } from './api';
 
-export type UserRole = 'client' | 'freelancer';
+export type UserRole = 'client' | 'freelancer' | 'admin';
 
 interface MeResponse {
   user: { id: string; email?: string };
@@ -19,7 +19,7 @@ interface AuthContextValue {
     email: string;
     password: string;
     fullName: string;
-    role: UserRole;
+    role: 'client' | 'freelancer';
   }) => Promise<{ emailConfirmed: boolean }>;
   login: (email: string, password: string) => Promise<UserRole>;
   logout: () => Promise<void>;
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser]);
 
   const register = useCallback(
-    async (input: { email: string; password: string; fullName: string; role: UserRole }) => {
+    async (input: { email: string; password: string; fullName: string; role: 'client' | 'freelancer' }) => {
       const res = await apiFetch<{
         user: { id: string; email?: string };
         session?: SessionTokens;

@@ -1027,6 +1027,52 @@ select tests.assert_error(
   format('select public.save_freelancer(%L, %L)', :'alice_id', :'dave_id'),
   'P9: only active freelancers can be saved');
 
+-- ═════════════════════════ P12: admin users, metrics & audit logs ═════════════════════════
+
+reset role;
+set role service_role;
+
+select tests.assert_error(
+  format('select public.admin_update_user(%L, %L, %L, %L, %L)',
+    :'alice_id', :'bob_id', 'client', null, null),
+  'P12: admin_update_user requires an active admin');
+select tests.assert_error(
+  format('select public.admin_update_user(%L, %L, %L, %L, %L)',
+    :'dave_id', :'bob_id', null, null, null),
+  'P12: admin_update_user requires at least one field');
+select tests.assert_error(
+  format('select public.admin_update_user(%L, %L, %L, %L, %L)',
+    :'dave_id', '99999999-9999-9999-9999-999999999999', 'client', null, null),
+  'P12: admin_update_user rejects unknown users');
+select tests.assert_error(
+  format('select public.admin_update_user(%L, %L, %L, %L, %L)',
+    :'dave_id', :'dave_id', 'client', null, null),
+  'P12: admins cannot demote themselves');
+
+select public.admin_update_user(:'dave_id', :'bob_id', 'client', null, null);
+select tests.assert_query_count(
+  format('select count(*) from public.profiles where id = %L and role = %L', :'bob_id', 'client'),
+  1, 'P12: admin can change a user role');
+select public.admin_update_user(:'dave_id', :'carol_id', null, 'suspended', true);
+select tests.assert_query_count(
+  format('select count(*) from public.profiles where id = %L and status = %L and is_verified',
+    :'carol_id', 'suspended'),
+  1, 'P12: admin can suspend and verify a user');
+select tests.assert_query_count(
+  format('select count(*) from public.audit_logs where action = %L and actor_id = %L',
+    'admin.user_updated', :'dave_id'),
+  2, 'P12: admin user updates write audit logs');
+
+select tests.assert_error(
+  format('select public.admin_metrics(%L)', :'alice_id'),
+  'P12: admin_metrics requires an admin');
+select tests.assert_true(
+  (public.admin_metrics(:'dave_id') -> 'users' ->> 'total')::int =
+    (select count(*) from public.profiles),
+  'P12: admin_metrics user total matches profiles');
+
+reset role;
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

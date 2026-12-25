@@ -8,7 +8,7 @@ architecture-ready for international expansion.
 
 ## Status
 
-Phases 0–6 implemented on the `vibe/*` PR stack (see
+Phases 0–6 and 9 implemented on the `vibe/*` PR stack (see
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
 (28 tables), hardened RLS with an executable 158-assertion security suite, backend
 foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
@@ -16,7 +16,8 @@ profile APIs, the marketplace (gig CRUD via privileged RPCs, full-text search wi
 filters/sorts/pagination, saved gigs, freelancer discovery), projects & proposals
 (briefs, hiring handoff, saved freelancers), and orders & messaging (order lifecycle
 via locked privileged RPCs with optimistic concurrency, deliverables, conversations,
-notifications) with its UI. Reviews, payments and admin are phase-gated. Live Supabase
+notifications) with its UI, plus admin user management, platform metrics, audit logs
+and an admin dashboard (Phase 9). Reviews and payments are phase-gated. Live Supabase
 behavior is unverified until project credentials exist; features are claimed complete
 only when implemented **and** tested.
 

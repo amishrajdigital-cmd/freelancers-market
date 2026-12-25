@@ -59,6 +59,14 @@ export function SiteHeader() {
               >
                 Settings
               </Link>
+              {role === 'admin' ? (
+                <Link
+                  href="/admin"
+                  className="hidden text-sm font-medium text-slate-700 transition hover:text-brand-600 sm:block"
+                >
+                  Admin
+                </Link>
+              ) : null}
               <Button onClick={() => void logout()}>Sign out</Button>
             </>
           ) : (
