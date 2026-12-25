@@ -58,13 +58,13 @@ test suite in `supabase/tests/` (34 assertions; run with `supabase/tests/run.sh`
 | projects | open/owner/active admin | active client only | active client, content columns only; state/hiring through RPC | none |
 | proposals | participants/active admin | active freelancer, `pending`, open project | active freelancer (`pending↔withdrawn`), status column only | none |
 | orders / payments / disputes | participants/active admin | service role only | service role only | none |
-| order_deliverables | participants/admin | service role only | service role only | none |
+| order_deliverables | participants/active admin | service role only | service role only | none |
 | reviews | public | participant of completed order | none (immutable) | none |
 | conversations / participants / messages | participants only | messages: participant sender only | none | none |
 | notifications | own | service role only | own, `read_at` column only | none |
 | audit_logs | active admin | service role only | none | none |
 | portfolio_items | public | owner (freelancer) | owner | owner |
-| gig_packages | gig-visible (active/owner/admin) | gig owner | gig owner | gig owner |
+| gig_packages | gig-visible (active/owner/active admin) | gig owner | gig owner | gig owner |
 | payouts | own (freelancer) / active admin | service role only | service role only | none |
 | refunds | order participants / active admin | service role only | service role only | none |
 | dispute_evidence | dispute participants / active admin | active participants on active disputes | service role only | none |
