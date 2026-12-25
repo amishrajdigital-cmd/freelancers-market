@@ -1224,6 +1224,11 @@ select tests.assert_error(
     'phase-13-closed-project', :'bob_id',
     'An active freelancer cannot apply after a client closes the project.'),
   'P13: freelancer cannot apply to a closed project');
+select tests.assert_rowcount(
+  format('update public.proposals set status = %L where project_id = ' ||
+    '(select id from public.projects where slug = %L) and freelancer_id = %L and status = %L',
+    'withdrawn', 'build-a-react-dashboard-mvp', :'bob_id', 'accepted'),
+  0, 'P14: freelancer cannot change an accepted proposal through direct RLS');
 
 reset role;
 set role service_role;
@@ -1274,6 +1279,22 @@ select tests.assert_error(
     'values ((select id from public.disputes where order_id = %L), %L, %L)',
     :'order2_id', :'alice_id', 'evidence/late-note.txt'),
   'P13: participant cannot add evidence to a resolved dispute');
+
+reset role;
+set role service_role;
+select public.admin_update_user(:'dave_id', :'carol_id', 'admin', 'active', null);
+select public.admin_update_user(:'dave_id', :'carol_id', null, 'suspended', null);
+
+reset role;
+set request.jwt.claim.sub = :'carol_id';
+set role authenticated;
+select tests.assert_query_count(
+  'select count(*) from public.audit_logs',
+  0, 'P14: suspended admin cannot read audit logs through direct RLS');
+select tests.assert_rowcount(
+  format('update public.gigs set description = %L where id = %L',
+    'A suspended admin must not mutate marketplace data through direct RLS.', :'gig1_id'),
+  0, 'P14: suspended admin cannot use admin gig policies');
 
 reset role;
 

@@ -46,7 +46,7 @@ Release-blocking requirements and their current state.
   of `FOR ALL`); recreated with `with check (public.is_admin())` in 0006 and covered by
   tests.
 
-## Authorization policy follow-up (migration 0013)
+## Authorization policy follow-up (migrations 0013–0014)
 
 The Phase 7/9 integration review found direct-Supabase paths that bypassed API/RPC
 authorization. Migration 0013 closes these without changing the service-role API:
@@ -55,12 +55,17 @@ authorization. Migration 0013 closes these without changing the service-role API
 - Project creation requires an active client; project content updates are column-limited
   so status and hired-freelancer changes remain exclusive to the project RPC workflow.
 - Proposal creation and withdrawal require an active freelancer, and proposals can only
-  target open projects.
+  target open projects. Migration 0014 also restricts direct status updates to rows
+  already in the `pending`/`withdrawn` state, preventing terminal proposals from being
+  reopened.
 - Dispute evidence inserts require an active participant and an open or under-review
   dispute.
+- Admin-only RLS paths require an active admin, and concurrent role/status changes are
+  serialized so competing demotions cannot remove the final active admin.
 
 The database security suite covers role/status denials, restricted project columns,
-active-project proposal eligibility and resolved-dispute evidence rejection.
+active-project proposal eligibility, terminal-proposal immutability, suspended-admin
+RLS denial, resolved-dispute evidence rejection and concurrent admin demotion.
 
 ## Planned (phase-gated)
 
@@ -85,5 +90,6 @@ active-project proposal eligibility and resolved-dispute evidence rejection.
   `service_role` only; the 0001 triggers (`refresh_gig_rating`, `handle_new_user`) keep
   `search_path = public` (append-only migration, hardening deferred to Phase 11) but are
   mitigated: schema-level `CREATE` revoked from `PUBLIC`/`anon`/`authenticated` and
-  direct `EXECUTE` revoked (trigger execution verified unaffected). `is_admin()` keeps
-  public EXECUTE because RLS policies invoke it.
+  direct `EXECUTE` revoked (trigger execution verified unaffected). `is_admin()` now
+  pins an empty search path and requires an active admin; public EXECUTE remains
+  necessary because RLS policies invoke it.

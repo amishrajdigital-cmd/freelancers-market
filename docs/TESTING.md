@@ -4,7 +4,7 @@
 
 | Suite | Command | Scope | Status |
 |---|---|---|---|
-| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | Assertions across migrations 0001–0013; impersonates client/freelancer/admin/unauthenticated + service_role; covers account-role/status gates, RPC atomicity/rollback, EXECUTE privilege matrix, project/proposal authorization, dispute evidence state, **actual sort-order verification for all 5 sort modes**, and search plan shapes | ✅ 197/197 plus saved-gig concurrency check |
+| DB security & RLS | `supabase/tests/run.sh` (also a dedicated CI job with a Postgres 17 service) | Assertions across migrations 0001–0014; impersonates client/freelancer/admin/unauthenticated + service_role; covers account-role/status gates, RPC atomicity/rollback, EXECUTE privilege matrix, project/proposal authorization, dispute evidence state, active-admin RLS, terminal proposal states, **actual sort-order verification for all 5 sort modes**, and search plan shapes | ✅ 200/200 plus saved-gig and concurrent-admin checks |
 | API unit/integration | `npm test` | vitest + supertest covering auth, profile, marketplace, projects, orders, messaging, reviews, disputes, reports, admin and audit logs | ✅ API 215/215; web 2/2 |
 | Lint | `npm run lint` | ESLint (typescript-eslint) monorepo-wide | ✅ |
 | Typecheck | `npm run typecheck` | tsc for api + web | ✅ |

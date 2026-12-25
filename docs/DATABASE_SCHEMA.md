@@ -2,10 +2,11 @@
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
 **28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006,
-`project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migrations 0010–0012
+`project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migrations 0010–0014
 add no tables: 0010 adds orders/messaging RPCs, 0011 adds reviews/trust RPCs and two
-columns to `disputes`, and 0012 adds admin/analytics RPCs. Migration 0013 tightens
-direct-Supabase write policies and project column grants. All
+columns to `disputes`, 0012 adds admin/analytics RPCs, 0013 tightens direct-Supabase
+write policies and project column grants, and 0014 hardens admin-status checks,
+proposal transitions and concurrent admin changes. All
 tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
@@ -102,7 +103,7 @@ granted to `service_role` only). Migration 0012 adds no tables.
 
 | RPC | Purpose | Guarantees |
 |---|---|---|
-| `admin_update_user(p_admin, p_user, p_role, p_status, p_is_verified)` | Admin user management | Active admin only; at least one field required; row lock; admins cannot demote/deactivate themselves or remove the last active admin; writes an `admin.user_updated` audit log with before/after details |
+| `admin_update_user(p_admin, p_user, p_role, p_status, p_is_verified)` | Admin user management | Active admin only; at least one field required; row and transaction advisory locks; admins cannot demote/deactivate themselves or remove the last active admin, including concurrent attempts; writes an `admin.user_updated` audit log with before/after details |
 | `admin_metrics(p_admin)` | Platform metrics | Active admin only; returns user, gig, project, order, review and open trust-item counts |
 
 Admin profile and audit-log listing use the service-role client with the same admin

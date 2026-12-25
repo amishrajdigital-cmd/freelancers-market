@@ -33,6 +33,7 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0010_orders_messaging.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0011_reviews_trust.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0012_admin_analytics.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0013_rls_authorization_hardening.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0014_authorization_edge_hardening.sql
 
 # ───────────────────────── 0011 EXECUTE-grant check ─────────────────────────
 $PSQL -U "$DB_USER" -d "$DB_NAME" -q -t -A -c \
@@ -92,3 +93,45 @@ if [ "$SAVED_COUNT" != "0" ]; then
   exit 1
 fi
 echo "P7 concurrency: save_gig blocked behind a concurrent pause did not save the gig"
+
+# ───────────────────────── P12 concurrency check ─────────────────────────
+# Concurrent admin demotions must serialize so the last active admin cannot be
+# removed by two individually valid requests.
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "set role service_role;
+   select public.admin_update_user(
+     '44444444-4444-4444-4444-444444444444',
+     '33333333-3333-3333-3333-333333333333',
+     'admin', 'active', null
+   );" >/dev/null
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "begin;
+   set role service_role;
+   select public.admin_update_user(
+     '44444444-4444-4444-4444-444444444444',
+     '33333333-3333-3333-3333-333333333333',
+     null, 'suspended', null
+   );
+   select pg_sleep(2);
+   commit;" >/dev/null 2>&1 &
+ADMIN_HOLDER_PID=$!
+sleep 0.5
+if $PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "set role service_role;
+   select public.admin_update_user(
+     '33333333-3333-3333-3333-333333333333',
+     '44444444-4444-4444-4444-444444444444',
+     null, 'suspended', null
+   );" >/dev/null 2>&1; then
+  echo "FAIL: concurrent admin demotion removed both active admins"
+  wait "$ADMIN_HOLDER_PID"
+  exit 1
+fi
+wait "$ADMIN_HOLDER_PID"
+ACTIVE_ADMIN_COUNT=$($PSQL -U "$DB_USER" -d "$DB_NAME" -Atc \
+  "select count(*) from public.profiles where role = 'admin' and status = 'active';")
+if [ "$ACTIVE_ADMIN_COUNT" != "1" ]; then
+  echo "FAIL: expected one active admin after concurrent demotions, got $ACTIVE_ADMIN_COUNT"
+  exit 1
+fi
+echo "P12 concurrency: competing admin demotions preserved an active admin"
