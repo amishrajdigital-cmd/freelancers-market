@@ -30,6 +30,29 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0007_saved_gig_atomicity.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0008_taxonomy_seed.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0009_project_marketplace.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0010_orders_messaging.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0011_reviews_trust.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0012_admin_analytics.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0013_rls_authorization_hardening.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0014_authorization_edge_hardening.sql
+
+# ───────────────────────── 0011 EXECUTE-grant check ─────────────────────────
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -t -A -c \
+  "select has_function_privilege('anon', 'public.create_review(uuid,uuid,integer,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.open_dispute(uuid,uuid,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.create_report(uuid,text,uuid,text,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.moderate_report(uuid,uuid,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.resolve_dispute(uuid,uuid,text,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.remove_review(uuid,uuid,text)', 'execute');" \
+  | grep -qx f || { echo 'FAIL: 0011 RPCs must not be executable by anon/authenticated' >&2; exit 1; }
+echo 'P11: 0011 EXECUTE grants restricted to service_role — ok'
+
+# ───────────────────────── 0012 EXECUTE-grant check ─────────────────────────
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -t -A -c \
+  "select has_function_privilege('anon', 'public.admin_update_user(uuid,uuid,text,text,boolean)', 'execute') \
+    or has_function_privilege('authenticated', 'public.admin_update_user(uuid,uuid,text,text,boolean)', 'execute') \
+    or has_function_privilege('authenticated', 'public.admin_metrics(uuid)', 'execute');" \
+  | grep -qx f || { echo 'FAIL: 0012 RPCs must not be executable by anon/authenticated' >&2; exit 1; }
+echo 'P12: 0012 EXECUTE grants restricted to service_role — ok'
 
 # ───────────────────────── 0010 EXECUTE-grant check ─────────────────────────
 # The orders/messaging RPCs must not be callable by anon/authenticated; only
@@ -70,3 +93,45 @@ if [ "$SAVED_COUNT" != "0" ]; then
   exit 1
 fi
 echo "P7 concurrency: save_gig blocked behind a concurrent pause did not save the gig"
+
+# ───────────────────────── P12 concurrency check ─────────────────────────
+# Concurrent admin demotions must serialize so the last active admin cannot be
+# removed by two individually valid requests.
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "set role service_role;
+   select public.admin_update_user(
+     '44444444-4444-4444-4444-444444444444',
+     '33333333-3333-3333-3333-333333333333',
+     'admin', 'active', null
+   );" >/dev/null
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "begin;
+   set role service_role;
+   select public.admin_update_user(
+     '44444444-4444-4444-4444-444444444444',
+     '33333333-3333-3333-3333-333333333333',
+     null, 'suspended', null
+   );
+   select pg_sleep(2);
+   commit;" >/dev/null 2>&1 &
+ADMIN_HOLDER_PID=$!
+sleep 0.5
+if $PSQL -U "$DB_USER" -d "$DB_NAME" -q -c \
+  "set role service_role;
+   select public.admin_update_user(
+     '33333333-3333-3333-3333-333333333333',
+     '44444444-4444-4444-4444-444444444444',
+     null, 'suspended', null
+   );" >/dev/null 2>&1; then
+  echo "FAIL: concurrent admin demotion removed both active admins"
+  wait "$ADMIN_HOLDER_PID"
+  exit 1
+fi
+wait "$ADMIN_HOLDER_PID"
+ACTIVE_ADMIN_COUNT=$($PSQL -U "$DB_USER" -d "$DB_NAME" -Atc \
+  "select count(*) from public.profiles where role = 'admin' and status = 'active';")
+if [ "$ACTIVE_ADMIN_COUNT" != "1" ]; then
+  echo "FAIL: expected one active admin after concurrent demotions, got $ACTIVE_ADMIN_COUNT"
+  exit 1
+fi
+echo "P12 concurrency: competing admin demotions preserved an active admin"

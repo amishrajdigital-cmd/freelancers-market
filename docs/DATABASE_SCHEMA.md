@@ -1,7 +1,12 @@
 # Database Schema
 
 PostgreSQL (Supabase). Migrations live in `supabase/migrations/`, applied in order.
-**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006, `project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migration 0010 adds no tables — it adds the orders/messaging API surface (privileged RPCs below). All
+**28 tables** after migration 0009 (17 in 0001, 8 in 0004, 1 each in 0005/0006,
+`project_skills` in 0009, plus privileged RPCs in 0007 and 0009). Migrations 0010–0014
+add no tables: 0010 adds orders/messaging RPCs, 0011 adds reviews/trust RPCs and two
+columns to `disputes`, 0012 adds admin/analytics RPCs, 0013 tightens direct-Supabase
+write policies and project column grants, and 0014 hardens admin-status checks,
+proposal transitions and concurrent admin changes. All
 tables have RLS enabled; the policy matrix is
 in `docs/SECURITY.md` and enforced tests live in `supabase/tests/`.
 
@@ -90,6 +95,49 @@ Non-participants receive `ORDER_NOT_FOUND` / `CONVERSATION_NOT_FOUND` (existence
 not leaked). Error mapping lives in `apps/api/src/services/orders.ts`
 (`mapOrderRpcError`) and `apps/api/src/services/messaging.ts`
 (`mapMessagingRpcError`).
+
+## Privileged RPCs (migration 0012 — admin & analytics)
+
+Same hardening pattern as 0010 (`SECURITY DEFINER`, `search_path = ''`, `EXECUTE`
+granted to `service_role` only). Migration 0012 adds no tables.
+
+| RPC | Purpose | Guarantees |
+|---|---|---|
+| `admin_update_user(p_admin, p_user, p_role, p_status, p_is_verified)` | Admin user management | Active admin only; at least one field required; row and transaction advisory locks; admins cannot demote/deactivate themselves or remove the last active admin, including concurrent attempts; writes an `admin.user_updated` audit log with before/after details |
+| `admin_metrics(p_admin)` | Platform metrics | Active admin only; returns user, gig, project, order, review and open trust-item counts |
+
+Admin profile and audit-log listing use the service-role client with the same admin
+route guard (`apps/api/src/routes/admin.ts`). Error mapping lives in
+`apps/api/src/services/admin.ts` (`mapAdminRpcError`).
+
+## Privileged RPCs (migration 0011 — reviews, disputes & trust & safety)
+
+Same hardening pattern as 0010 (`SECURITY DEFINER`, `search_path = ''`, `EXECUTE`
+granted to `service_role` only). Migration 0011 adds no tables; it adds
+`disputes.order_status_before` and `disputes.resolved_by` so dispute resolution can
+restore the pre-dispute order state and record the admin actor.
+
+| RPC | Purpose | Guarantees |
+|---|---|---|
+| `create_review(p_author, p_order_id, p_rating, p_comment)` | Review a completed order | Participant-of-completed-order only; rating 1–5; duplicate `(order_id, author_id)` → `REVIEW_EXISTS`; the existing trigger refreshes gig `avg_rating`/`review_count`; notifies the counterparty |
+| `open_dispute(p_actor, p_order_id, p_reason)` | Open a dispute | Participant only; in-progress/delivered orders only; stores `order_status_before`, marks the order `disputed`; active duplicate → `DISPUTE_EXISTS`; notifies the counterparty |
+| `add_dispute_evidence(p_user, p_dispute_id, p_file_path, p_note)` | Attach evidence to a dispute | Order participant only; active disputes only |
+| `resolve_dispute(p_admin, p_dispute_id, p_outcome, p_resolution)` | Admin dispute resolution | Admin only; `resolved` completes the order, `rejected` restores `order_status_before`; writes `resolved_at`/`resolved_by`; notifies both parties |
+| `create_report(p_reporter, p_entity_type, p_entity_id, p_reason, p_details)` | File a trust & safety report | Active reporter only; validates the entity exists (`ENTITY_NOT_FOUND` otherwise) |
+| `moderate_report(p_admin, p_report_id, p_status)` | Moderate a report | Admin only; `reviewing`/`actioned`/`dismissed`; terminal reports cannot be reopened; sets `resolved_by`; notifies the reporter |
+| `remove_review(p_admin, p_review_id, p_reason)` | Moderate a review | Admin only; deletes the review (trigger refreshes gig aggregates); notifies the author |
+
+Error mapping lives in `apps/api/src/services/trust.ts` (`mapTrustRpcError`).
+
+## Direct Supabase write hardening (migration 0013)
+
+The API's service-role write paths and RPC contracts are unchanged. Direct authenticated
+writes now require active accounts and matching roles for project/proposal operations.
+Project inserts are limited to active clients; project content updates cannot change
+status, ownership, slug or the proposal hiring handoff fields. Proposals can be created
+only by active freelancers for open projects. Own-profile updates and dispute evidence
+inserts are denied to suspended/deactivated accounts; evidence can only be added to an
+active dispute.
 
 ## Indexes added in 0006
 

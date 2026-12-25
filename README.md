@@ -8,15 +8,19 @@ architecture-ready for international expansion.
 
 ## Status
 
-Phases 0–6 implemented on the `vibe/*` PR stack (see
+Phases 0–6 are merged into `main`; Phases 7 and 9 are implemented on open PRs
+(see
 [`docs/ROADMAP.md`](docs/ROADMAP.md) for the honest, per-phase status): schema
-(28 tables), hardened RLS with an executable 158-assertion security suite, backend
+(28 tables), hardened RLS with an executable security suite, backend
 foundation (auth middleware, rate limits, structured logging), Supabase Auth flows and
 profile APIs, the marketplace (gig CRUD via privileged RPCs, full-text search with
 filters/sorts/pagination, saved gigs, freelancer discovery), projects & proposals
 (briefs, hiring handoff, saved freelancers), and orders & messaging (order lifecycle
 via locked privileged RPCs with optimistic concurrency, deliverables, conversations,
-notifications) with its UI. Reviews, payments and admin are phase-gated. Live Supabase
+notifications) with its UI, plus reviews, disputes, reports and moderation (Phase 7),
+and admin user management, metrics and audit logs (Phase 9). Payments remain blocked
+on Razorpay account and Route eligibility. Migration 0014 closes additional
+admin-status, proposal-state and concurrent-admin authorization gaps. Live Supabase
 behavior is unverified until project credentials exist; features are claimed complete
 only when implemented **and** tested.
 
@@ -32,7 +36,7 @@ npm run dev:web                        # Next.js app on :3000
 ## Database
 
 ```bash
-supabase db push                       # apply migrations 0001-0010
+supabase db push                       # apply migrations 0001-0014
 supabase/tests/run.sh                  # RLS/security suite on local Postgres
 ```
 

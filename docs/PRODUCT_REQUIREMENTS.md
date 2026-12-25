@@ -27,7 +27,7 @@ scarcity or dark patterns).
 | Messaging & notifications | **[Partial]** | Schema + participant RLS done; API/UI pending (Phase 6) |
 | Reviews & ratings | **[Partial]** | Completed-order-only policy shipped + tested; API pending (Phase 7) |
 | Payments (Razorpay, INR) | **[Planned]** | Provider-agnostic payments/payouts/refunds schema; blocked on Razorpay Route eligibility + credentials |
-| Admin dashboard | **[Planned]** | Schema for moderation (reports, audit_logs) done; UI/API pending (Phase 9) |
+| Admin dashboard | **[Done]** (API-level) | Admin user management, platform metrics, audit logs and dashboard (Phase 9); moderation UI pending Phase 7 |
 | Search & discovery (gigs + freelancers) | **[Done]** (API-level) | Full-text search, filters, 4 sort modes, pagination, freelancer discovery — tested incl. query plans; live verification pending credentials |
 | Trust & safety (reports, disputes) | **[Partial]** | reports + disputes + dispute_evidence schema + RLS done |
 

@@ -51,30 +51,35 @@ test suite in `supabase/tests/` (34 assertions; run with `supabase/tests/run.sh`
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| profiles | public | none (trigger only) | own row, granted columns; service role | none |
+| profiles | public | none (trigger only) | active own row, granted columns; service role | none |
 | categories / skills | public | service role only | service role only | none |
 | freelancer_skills | public | own | own | own |
-| gigs | active/owner/admin | owner (draft/active) | owner, granted columns; admin | admin |
-| projects | open/owner/admin | owner (client) | owner (client), `client_id` pinned by check | none |
-| proposals | participants/admin | freelancer, `pending` only | freelancer (`pending↔withdrawn`), client (`accepted/rejected`), status column only | none |
-| orders / payments / disputes | participants/admin | service role only | service role only | none |
-| order_deliverables | participants/admin | service role only | service role only | none |
+| gigs | active/owner/active admin | owner (draft/active) | owner, granted columns; active admin | active admin |
+| projects | open/owner/active admin | active client only | active client, content columns only; state/hiring through RPC | none |
+| proposals | participants/active admin | active freelancer, `pending`, open project | active freelancer (`pending↔withdrawn`), status column only | none |
+| orders / payments / disputes | participants/active admin | service role only | service role only | none |
+| order_deliverables | participants/active admin | service role only | service role only | none |
 | reviews | public | participant of completed order | none (immutable) | none |
 | conversations / participants / messages | participants only | messages: participant sender only | none | none |
 | notifications | own | service role only | own, `read_at` column only | none |
-| audit_logs | admin | service role only | none | none |
+| audit_logs | active admin | service role only | none | none |
 | portfolio_items | public | owner (freelancer) | owner | owner |
-| gig_packages | gig-visible (active/owner/admin) | gig owner | gig owner | gig owner |
-| payouts | own (freelancer) / admin | service role only | service role only | none |
-| refunds | order participants / admin | service role only | service role only | none |
-| dispute_evidence | dispute participants / admin | dispute participants | service role only | none |
+| gig_packages | gig-visible (active/owner/active admin) | gig owner | gig owner | gig owner |
+| payouts | own (freelancer) / active admin | service role only | service role only | none |
+| refunds | order participants / active admin | service role only | service role only | none |
+| dispute_evidence | dispute participants / active admin | active participants on active disputes | service role only | none |
 | saved_gigs / saved_freelancers | own | own | own | own |
-| reports | own (reporter) / admin | authenticated (status open only) | admin only | none |
+| reports | own (reporter) / active admin | authenticated (status open only) | active admin only | none |
 
 Residual notes: (1) DELETE access is intentionally absent everywhere except
 `freelancer_skills` and admin-on-gigs — soft-delete/status transitions are the API's job;
 (2) the audit relies on RLS + grants under the direct-Supabase-SDK path; the Express API
 remains the primary write path (defense in depth, R5).
+
+Migrations 0013–0014 enforce these active-account and workflow boundaries and add
+regression assertions for the direct-Supabase paths identified during Phase 7/9
+integration. Migration 0014 also makes admin RLS checks active-status-aware, prevents
+terminal proposal state rewrites, and serializes admin role/status changes.
 
 ## Phase 4 residuals (marketplace)
 
@@ -82,9 +87,9 @@ remains the primary write path (defense in depth, R5).
   (migration 0001) retain `search_path = public` bodies. Mitigations applied in 0006:
   schema-level `CREATE` revoked from `PUBLIC`/`anon`/`authenticated` (blocks search-path
   object shadowing by unprivileged users) and direct `EXECUTE` revoked (triggers still
-  fire — verified by test). `is_admin()` keeps public EXECUTE because RLS policies call
-  it in invoker context. Fully rewriting the 0001 function bodies is an append-only
-  migration deferred to Phase 11's final security pass; until then the residual risk is
+  fire — verified by test). `is_admin()` now pins an empty search path but keeps public
+  EXECUTE because RLS policies call it. Fully rewriting the 0001 function bodies is an
+  append-only migration deferred to Phase 11's final security pass; until then the residual risk is
   a superuser/owner-shadowing pattern, which the CREATE revocation forecloses for
   ordinary roles.
 - **`p_owner` trust boundary.** Privileged RPCs cannot authenticate callers themselves
@@ -93,7 +98,8 @@ remains the primary write path (defense in depth, R5).
 - **`TEMP` privilege on `public` schema** not yet revoked (needs a live-project check;
   deferred to Phase 11).
 - **Live behavior unverified.** No Supabase project credentials exist yet: RLS/RPC
-  behavior is proven by the local vanilla-Postgres suite (158 assertions), not against a
+  behavior is proven by the local vanilla-Postgres suite (200 assertions plus saved-gig
+  and concurrent-admin checks), not against a
   hosted project.
 
 ## Decisions locked for Phase 0

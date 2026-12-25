@@ -17,21 +17,26 @@ import { notFoundHandler } from './middleware/notFound';
 import { createAuthLimiter, createGeneralLimiter, createWriteLimiter } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
 import { getSupabaseAdmin, getSupabaseAnon, isSupabaseConfigured } from './lib/supabase';
+import { SupabaseAdminStore, type AdminStore } from './services/admin';
 import { SupabaseAuthApi, type AuthApi } from './services/auth';
 import { SupabaseGigStore, type GigStore } from './services/gigs';
 import { SupabaseMessagingStore, type MessagingStore } from './services/messaging';
 import { SupabaseOrderStore, type OrderStore } from './services/orders';
 import { SupabaseProjectStore, type ProjectStore } from './services/projects';
 import { SupabaseProfileStore, type ProfileStore } from './services/profiles';
+import { createAdminRouter } from './routes/admin';
+import { SupabaseTrustStore, type TrustStore } from './services/trust';
 import { createAuthRouter } from './routes/auth';
 import { createGigRouter } from './routes/gigs';
 import { createMessagingRouter } from './routes/messaging';
 import { createOrderRouter } from './routes/orders';
 import { createProfileRouter } from './routes/profiles';
 import { createProjectRouter } from './routes/projects';
+import { createTrustRouter } from './routes/trust';
 import { healthRouter } from './routes/health';
 
 export interface AppOptions {
+  adminStore?: AdminStore;
   verifyToken?: TokenVerifier;
   fetchProfile?: ProfileFetcher;
   authApi?: AuthApi;
@@ -40,6 +45,32 @@ export interface AppOptions {
   projectStore?: ProjectStore;
   orderStore?: OrderStore;
   messagingStore?: MessagingStore;
+  trustStore?: TrustStore;
+}
+
+function defaultAdminStore(): AdminStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseAdminStore(getSupabaseAdmin());
+  }
+  return failClosedAdminStore();
+}
+
+function failClosedAdminStore(): AdminStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    listUsers: blockedRecord,
+    updateUser: blockedRecord,
+    getMetrics: blockedRecord,
+    listAuditLogs: blockedRecord
+  };
 }
 
 function defaultAuthApi(): AuthApi {
@@ -82,6 +113,39 @@ function defaultMessagingStore(): MessagingStore {
     return new SupabaseMessagingStore(getSupabaseAdmin());
   }
   return failClosedMessagingStore();
+}
+
+function defaultTrustStore(): TrustStore {
+  if (isSupabaseConfigured()) {
+    return new SupabaseTrustStore(getSupabaseAdmin());
+  }
+  return failClosedTrustStore();
+}
+
+function failClosedTrustStore(): TrustStore {
+  const blocked = () =>
+    new ApiError(
+      503,
+      'SUPABASE_NOT_CONFIGURED',
+      'Supabase credentials are not configured on this environment'
+    );
+  const blockedRecord = async () => {
+    throw blocked();
+  };
+  return {
+    createReview: blockedRecord,
+    listReviewsForOrder: blockedRecord,
+    openDispute: blockedRecord,
+    listDisputesForOrder: blockedRecord,
+    addDisputeEvidence: blockedRecord,
+    createReport: blockedRecord,
+    listOwnReports: blockedRecord,
+    listAdminReports: blockedRecord,
+    moderateReport: blockedRecord,
+    listAdminDisputes: blockedRecord,
+    resolveDispute: blockedRecord,
+    removeReview: blockedRecord
+  };
 }
 
 function failClosedOrderStore(): OrderStore {
@@ -260,11 +324,13 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(requestLogger);
 
+  const adminStore = options.adminStore ?? defaultAdminStore();
   const profileStore = options.profileStore ?? defaultProfileStore();
   const gigStore = options.gigStore ?? defaultGigStore();
   const projectStore = options.projectStore ?? defaultProjectStore();
   const orderStore = options.orderStore ?? defaultOrderStore();
   const messagingStore = options.messagingStore ?? defaultMessagingStore();
+  const trustStore = options.trustStore ?? defaultTrustStore();
   const authApi = options.authApi ?? defaultAuthApi();
 
   const verifyToken: TokenVerifier =
@@ -343,6 +409,15 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     '/api/v1',
     createMessagingRouter({ messagingStore, requireAuth, loadProfile, writeLimiter })
+  );
+
+  app.use(
+    '/api/v1',
+    createTrustRouter({ trustStore, requireAuth, loadProfile, writeLimiter })
+  );
+  app.use(
+    '/api/v1',
+    createAdminRouter({ adminStore, requireAuth, loadProfile, writeLimiter })
   );
 
   app.use(notFoundHandler);

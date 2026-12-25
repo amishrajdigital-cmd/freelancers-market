@@ -16,11 +16,11 @@ Release-blocking requirements and their current state.
 - **Signup role sanitization**: `handle_new_user()` SECURITY DEFINER trigger accepts only `freelancer` from untrusted signup metadata; every other value (including `admin`) becomes `client` — verified by DB tests.
 - **Account status enforcement**: `profiles.status` (active/suspended/deactivated) checked in auth middleware and at login; deactivated accounts get `403 ACCOUNT_DEACTIVATED`; `status` is not user-writable (column grants).
 - **No account enumeration**: forgot-password always returns an identical generic response; registration conflicts return 409 (accepted tradeoff, documented).
-- **Executable policy test suite**: `supabase/tests/run.sh` — 158 assertions
-  impersonating client/freelancer/admin/unauthenticated identities (plus service_role),
-  covering the full RLS policy matrix, privileged-RPC authorization and EXECUTE
-  privileges, atomicity/rollback, actual sort-order and pagination behavior, and query
-  plan shapes. CI-runnable (`db-security` job).
+- **Executable policy test suite**: `supabase/tests/run.sh` impersonates
+  client/freelancer/admin/unauthenticated identities (plus service_role), covering the
+  RLS policy matrix, privileged-RPC authorization and EXECUTE privileges,
+  atomicity/rollback, sort order, pagination and query-plan shapes. CI-runnable
+  (`db-security` job), with Phase 7, 9 and 0013 regression coverage.
 - **API hardening**: helmet, CORS allow-list, general + auth rate limits, JSON error
   mapping, Zod-validated env (production fails fast without Supabase keys), pino logs
   with secret redaction, request IDs.
@@ -46,6 +46,27 @@ Release-blocking requirements and their current state.
   of `FOR ALL`); recreated with `with check (public.is_admin())` in 0006 and covered by
   tests.
 
+## Authorization policy follow-up (migrations 0013–0014)
+
+The Phase 7/9 integration review found direct-Supabase paths that bypassed API/RPC
+authorization. Migration 0013 closes these without changing the service-role API:
+
+- Own-profile updates require `status = 'active'`.
+- Project creation requires an active client; project content updates are column-limited
+  so status and hired-freelancer changes remain exclusive to the project RPC workflow.
+- Proposal creation and withdrawal require an active freelancer, and proposals can only
+  target open projects. Migration 0014 also restricts direct status updates to rows
+  already in the `pending`/`withdrawn` state, preventing terminal proposals from being
+  reopened.
+- Dispute evidence inserts require an active participant and an open or under-review
+  dispute.
+- Admin-only RLS paths require an active admin, and concurrent role/status changes are
+  serialized so competing demotions cannot remove the final active admin.
+
+The database security suite covers role/status denials, restricted project columns,
+active-project proposal eligibility, terminal-proposal immutability, suspended-admin
+RLS denial, resolved-dispute evidence rejection and concurrent admin demotion.
+
 ## Planned (phase-gated)
 
 | Control | Phase | Notes |
@@ -69,5 +90,6 @@ Release-blocking requirements and their current state.
   `service_role` only; the 0001 triggers (`refresh_gig_rating`, `handle_new_user`) keep
   `search_path = public` (append-only migration, hardening deferred to Phase 11) but are
   mitigated: schema-level `CREATE` revoked from `PUBLIC`/`anon`/`authenticated` and
-  direct `EXECUTE` revoked (trigger execution verified unaffected). `is_admin()` keeps
-  public EXECUTE because RLS policies invoke it.
+  direct `EXECUTE` revoked (trigger execution verified unaffected). `is_admin()` now
+  pins an empty search path and requires an active admin; public EXECUTE remains
+  necessary because RLS policies invoke it.

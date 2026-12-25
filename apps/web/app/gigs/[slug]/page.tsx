@@ -58,6 +58,11 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle');
   const [ordering, setOrdering] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMessage, setReportMessage] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
   const router = useRouter();
   const { user, role } = useAuth();
 
@@ -77,6 +82,31 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
       );
     } finally {
       setOrdering(false);
+    }
+  };
+
+  const submitReport = async () => {
+    if (!data || reportReason.trim().length < 3) return;
+    setReportBusy(true);
+    setReportMessage(null);
+    setReportError(null);
+    try {
+      await apiFetch('/reports', {
+        method: 'POST',
+        body: {
+          entity_type: 'gig',
+          entity_id: data.gig.id,
+          reason: reportReason.trim(),
+          details: reportDetails.trim() || undefined
+        }
+      });
+      setReportReason('');
+      setReportDetails('');
+      setReportMessage('Thanks — the trust & safety team will review your report.');
+    } catch (err) {
+      setReportError(err instanceof Error ? err.message : 'The report could not be submitted.');
+    } finally {
+      setReportBusy(false);
     }
   };
 
@@ -143,6 +173,46 @@ export default function GigDetailPage({ params }: { params: Promise<{ slug: stri
               {data.gig.description}
             </p>
           </section>
+
+          {user && !data.is_owner ? (
+            <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
+              <h2 className="font-display text-lg font-semibold text-slate-900">Report this listing</h2>
+              {reportMessage ? <p className="mt-3 text-sm text-emerald-700">{reportMessage}</p> : null}
+              {reportError ? <p className="mt-3 text-sm text-red-600">{reportError}</p> : null}
+              <form
+                className="mt-3 space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitReport();
+                }}
+              >
+                <input
+                  type="text"
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value)}
+                  placeholder="Reason (e.g. spam, misleading content)"
+                  minLength={3}
+                  maxLength={500}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+                <textarea
+                  value={reportDetails}
+                  onChange={(event) => setReportDetails(event.target.value)}
+                  placeholder="Additional details (optional)"
+                  rows={3}
+                  maxLength={2000}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={reportBusy || reportReason.trim().length < 3}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-red-300 hover:text-red-600 disabled:opacity-60"
+                >
+                  Submit report
+                </button>
+              </form>
+            </section>
+          ) : null}
         </div>
 
         <aside className="space-y-6">
