@@ -1027,6 +1027,88 @@ select tests.assert_error(
   format('select public.save_freelancer(%L, %L)', :'alice_id', :'dave_id'),
   'P9: only active freelancers can be saved');
 
+-- ═════════════════════════ P11: reviews, disputes, reports, moderation ═════════════════════════
+
+reset role;
+set role service_role;
+
+select public.create_review(:'bob_id', :'order1_id', 5, 'Bob left a review for the completed order.');
+select tests.assert_query_count(
+  format('select count(*) from public.reviews where order_id = %L and author_id = %L', :'order1_id', :'bob_id'),
+  1, 'P11: create_review inserts a review for a completed order participant');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 4, %L)', :'bob_id', :'order1_id', 'Duplicate review must fail.'),
+  'P11: create_review rejects a duplicate review');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 5, %L)', :'carol_id', :'order1_id', 'Non-participant review must fail.'),
+  'P11: create_review rejects non-participants');
+select tests.assert_error(
+  format('select public.create_review(%L, %L, 5, %L)', :'alice_id', :'order2_id', 'Review on an incomplete order must fail.'),
+  'P11: create_review requires a completed order');
+
+select public.open_dispute(:'alice_id', :'order2_id', 'The freelancer missed the agreed milestone.');
+select tests.assert_query_count(
+  format('select count(*) from public.orders where id = %L and status = %L', :'order2_id', 'disputed'),
+  1, 'P11: open_dispute marks the order disputed');
+select tests.assert_error(
+  format('select public.open_dispute(%L, %L, %L)', :'carol_id', :'order2_id', 'A duplicate active dispute must fail.'),
+  'P11: open_dispute rejects a second active dispute');
+select public.add_dispute_evidence(
+  :'alice_id',
+  (select id from public.disputes where order_id = :'order2_id'),
+  'evidence/notes.txt',
+  'Screenshot of the missed milestone');
+select tests.assert_query_count(
+  format('select count(*) from public.dispute_evidence e join public.disputes d on d.id = e.dispute_id where d.order_id = %L', :'order2_id'),
+  1, 'P11: add_dispute_evidence inserts evidence for a participant');
+select tests.assert_error(
+  format('select public.resolve_dispute(%L, (select id from public.disputes where order_id = %L), %L, %L)',
+    :'alice_id', :'order2_id', 'resolved', 'Non-admin resolution must fail.'),
+  'P11: resolve_dispute requires an admin');
+select public.resolve_dispute(
+  :'dave_id',
+  (select id from public.disputes where order_id = :'order2_id'),
+  'rejected',
+  'Insufficient evidence to rule for either party');
+select tests.assert_query_count(
+  format('select count(*) from public.orders where id = %L and status = %L', :'order2_id', 'in_progress'),
+  1, 'P11: rejecting a dispute restores the previous order status');
+
+select public.create_report(:'alice_id', 'project', :'proj1_id', 'Spammy listing', 'Requesting moderation review.');
+select tests.assert_query_count(
+  format('select count(*) from public.reports where reporter_id = %L and entity_type = %L and entity_id = %L',
+    :'alice_id', 'project', :'proj1_id'),
+  1, 'P11: create_report inserts an open report');
+select tests.assert_error(
+  format('select public.create_report(%L, %L, %L, %L, %L)',
+    :'alice_id', 'gig', '99999999-0000-0000-0000-000000000001', 'Missing entity', 'Must fail.'),
+  'P11: create_report rejects unknown entities');
+select tests.assert_error(
+  format('select public.moderate_report(%L, (select id from public.reports where reporter_id = %L and entity_type = %L limit 1), %L)',
+    :'alice_id', :'alice_id', 'project', 'actioned'),
+  'P11: moderate_report requires an admin');
+select public.moderate_report(
+  :'dave_id',
+  (select id from public.reports where reporter_id = :'alice_id' and entity_type = 'project' limit 1),
+  'actioned');
+select tests.assert_query_count(
+  format('select count(*) from public.reports where status = %L and resolved_by = %L', 'actioned', :'dave_id'),
+  1, 'P11: moderate_report records the admin resolution');
+
+select tests.assert_error(
+  format('select public.remove_review(%L, (select id from public.reviews where author_id = %L limit 1), %L)',
+    :'alice_id', :'bob_id', 'Non-admin removal must fail.'),
+  'P11: remove_review requires an admin');
+select public.remove_review(
+  :'dave_id',
+  (select id from public.reviews where author_id = :'bob_id' limit 1),
+  'Removed by moderation');
+select tests.assert_query_count(
+  format('select review_count from public.gigs where id = %L', :'gig1_id'),
+  2, 'P11: remove_review refreshes the gig rating aggregate');
+
+reset role;
+
 -- ═════════════════════════ report ═════════════════════════
 
 reset role;

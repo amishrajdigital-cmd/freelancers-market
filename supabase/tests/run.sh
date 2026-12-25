@@ -30,6 +30,18 @@ $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0007_saved_gig_atomicity.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0008_taxonomy_seed.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0009_project_marketplace.sql
 $PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0010_orders_messaging.sql
+$PSQL -U "$DB_USER" -d "$DB_NAME" -f ../migrations/0011_reviews_trust.sql
+
+# ───────────────────────── 0011 EXECUTE-grant check ─────────────────────────
+$PSQL -U "$DB_USER" -d "$DB_NAME" -q -t -A -c \
+  "select has_function_privilege('anon', 'public.create_review(uuid,uuid,integer,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.open_dispute(uuid,uuid,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.create_report(uuid,text,uuid,text,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.moderate_report(uuid,uuid,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.resolve_dispute(uuid,uuid,text,text)', 'execute') \
+    or has_function_privilege('authenticated', 'public.remove_review(uuid,uuid,text)', 'execute');" \
+  | grep -qx f || { echo 'FAIL: 0011 RPCs must not be executable by anon/authenticated' >&2; exit 1; }
+echo 'P11: 0011 EXECUTE grants restricted to service_role — ok'
 
 # ───────────────────────── 0010 EXECUTE-grant check ─────────────────────────
 # The orders/messaging RPCs must not be callable by anon/authenticated; only
