@@ -107,7 +107,12 @@ export function notificationLabel(type: string): string {
     'order.cancelled': 'Order cancelled',
     'order.disputed': 'Order disputed',
     'deliverable.added': 'New deliverable',
-    'message.received': 'New message'
+    'message.received': 'New message',
+    'review.received': 'New review received',
+    'review.removed': 'A review was removed by moderation',
+    'dispute.opened': 'A dispute was opened',
+    'dispute.resolved': 'Dispute resolution updated',
+    'report.updated': 'Your report was updated'
   };
   return labels[type] ?? type.replace(/[._]/g, ' ');
 }
