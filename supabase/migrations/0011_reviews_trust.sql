@@ -212,7 +212,7 @@ begin
   end if;
 
   update public.disputes set
-    status = p_outcome,
+    status = p_outcome::public.dispute_status,
     resolution = nullif(trim(p_resolution), ''),
     resolved_at = now(),
     resolved_by = p_admin
@@ -360,7 +360,7 @@ begin
   end if;
 
   update public.reports set
-    status = p_status,
+    status = p_status::public.report_status,
     resolved_by = case when p_status in ('actioned', 'dismissed') then p_admin else null end
   where id = v_report.id
   returning * into v_report;
